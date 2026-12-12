@@ -49,6 +49,11 @@
       <p class="hint">Targets that take releases from {{with index $d.PromoteTargets 0}}{{.RequiresLabel}}{{end}}.</p>
     </div>
 
+    {{if $d.ReviewOff}}
+    <div id="targetinfo" hx-get="{{url "/target-info"}}" hx-trigger="load, change from:#target"
+         hx-include="#target, [name=promoted_from]"></div>
+    {{end}}
+
     <div class="field">
       <label for="reason">Reason</label>
       <textarea id="reason" name="reason" placeholder="The change reference, and what was seen upstream.">{{$d.Reason}}</textarea>
@@ -64,7 +69,7 @@
     {{template "moreoptions" dict "D" $d "Placeholder" $p.DestinationSlug "Hint" (printf "Leave blank for the name used there last time, or %s." $p.DestinationSlug)}}
 
     <div class="inline">
-      <button class="primary" type="submit">Submit for review</button>
+      <button class="primary" type="submit">{{if $d.ReviewOff}}Submit{{else}}Submit for review{{end}}</button>
       <a class="btn" href="{{url (printf "/requests/%s" $p.ID)}}">Cancel</a>
     </div>
   </div>
@@ -122,6 +127,11 @@
       {{end}}
     </div>
 
+    {{if $d.ReviewOff}}
+    <div id="targetinfo" hx-get="{{url "/target-info"}}" hx-trigger="load, change from:#target, change from:#app"
+         hx-include="#target, #app"></div>
+    {{end}}
+
     <div class="field">
       <label for="reason">Reason</label>
       <textarea id="reason" name="reason" placeholder="The change reference, what’s in it, and what to watch after it ships.">{{$d.Reason}}</textarea>
@@ -137,7 +147,7 @@
     {{template "moreoptions" dict "D" $d "Placeholder" "Same as here" "Hint" "Leave blank to keep the name it has there, or this app’s own name. The approver can change it."}}
 
     <div class="inline">
-      <button class="primary" type="submit">Submit for review</button>
+      <button class="primary" type="submit">{{if $d.ReviewOff}}Submit{{else}}Submit for review{{end}}</button>
       <a class="btn" href="{{url "/"}}">Cancel</a>
     </div>
   </div>
@@ -225,4 +235,30 @@
     <p class="hint">Documents can be attached after you submit.</p>
   </div>
 </details>
+{{end}}
+
+{{/* Under the target, with review off: it goes as soon as it's submitted, and
+     a first migration there needs the group a reviewer would have chosen. */}}
+{{define "targetinfo"}}
+{{if .Target}}
+<div class="stack">
+  <p class="hint">Review is off, so this is approved and sent to {{.Target.Label}} as soon as you submit.</p>
+  {{if .NeedGroup}}
+  {{if .Groups}}
+  <div class="field">
+    <label for="owner">Owning group on {{.Target.Label}}</label>
+    <select id="owner" name="owner_group_id" required>
+      <option value="">Choose…</option>
+      {{range .Groups}}
+      <option value="{{.ID}}" {{if eq .Members 0}}disabled{{end}}>{{.Name}}{{if eq .Members 0}} — no members, can’t own an app{{else}} · Members: {{.Members}}{{end}}</option>
+      {{end}}
+    </select>
+    <p class="hint">This is the app’s first migration there, so it will be created and needs a group to own it.</p>
+  </div>
+  {{else}}
+  {{template "_notice" dict "Tone" "attention" "Title" "No group can own this app there" "Body" .Why}}
+  {{end}}
+  {{end}}
+</div>
+{{end}}
 {{end}}

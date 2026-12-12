@@ -548,6 +548,21 @@ func (c *Console) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	_ = c.store.SetSetting(ctx, SettingPrivateRangesOK, trimForm(r, "private_ranges_allowed"))
 	_ = c.store.SetSetting(ctx, SettingNotifyByDefault, boolValue(r.FormValue("notify_by_default")))
 	_ = c.store.SetSetting(ctx, SettingRequireNoteOnNew, boolValue(r.FormValue("require_note")))
+	// Only from a form that showed the box: an unticked box sends nothing, and
+	// a form without it must not read as "review off".
+	if r.FormValue("review_shown") != "" {
+		settings, _ := c.store.Settings(ctx)
+		off := "true"
+		if r.FormValue("require_review") == "on" {
+			off = "false"
+		}
+		if off != settings[SettingReviewOff] {
+			_ = c.store.WriteEvent(ctx, Event{Action: "settings.review", ActorID: caller.ID(), ActorName: caller.Name(),
+				Detail: map[string]string{"true": "requests no longer need a reviewer's approval",
+					"false": "requests need a reviewer's approval"}[off]})
+		}
+		_ = c.store.SetSetting(ctx, SettingReviewOff, off)
+	}
 	// The assistant's two fields are on the form only when a model is
 	// attached; a save from a page without them leaves them as they were.
 	if r.Form.Has("assistant_shown") {

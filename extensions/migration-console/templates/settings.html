@@ -5,6 +5,15 @@
 
 <form class="card measure" method="post" action="{{url "/settings"}}">
   <div class="body stack">
+    <div class="field">
+      <input type="hidden" name="review_shown" value="1">
+      <label class="inline"><input type="checkbox" name="require_review"
+        {{if ne (index $d.Settings "review_off") "true"}}checked{{end}} style="width:auto">
+        Requests need a reviewer’s approval</label>
+      <p class="hint">Turn this off and a request is approved as soon as it’s submitted and sent straight
+         away. A request that still needs someone — a failing lockfile check, or a promotion that can’t
+         run yet — waits for a reviewer instead.</p>
+    </div>
 
     {{if $d.EmailOn}}
     <div class="field">

@@ -104,6 +104,15 @@ Then four steps, each an ordinary administrator action:
 4. **Add a target.** An administrator on the other install creates a
    **Deploy**-scope key there and gives it to you. No credential moves between
    installs on its own.
+5. **Add a reviewer**, under Setup → Reviewers — or decide you don't need one.
+
+**Review is a setting.** *Requests need a reviewer's approval* is on in Setup →
+Settings until an editor turns it off. Off, a request is approved the moment
+it's submitted, in the requester's name, and sent straight away; the form asks
+the requester for the owning group a reviewer would otherwise have chosen. A
+request that still needs a person — a failing lockfile check to waive, or a
+promotion that can't run yet — waits for a reviewer anyway, and its history
+says why. Turning it off or on is recorded in the history.
 
 **Trying it on one install.** A target may be this same install: under
 Setup → Targets choose *This install, as a target* and paste a **Deploy**-scope
@@ -190,7 +199,7 @@ notes, documents, people) behind one line each.
 - The assistant does not act. It answers and prepares a form; a person submits
   it, and a reviewer decides it, exactly as without it.
 - It does not have a multi-step approval chain. One approval, by one reviewer
-  who did not raise the request.
+  who did not raise the request — or none, if review is turned off.
 - It does not retry. A push that failed is not re-run and a cancelled request is
   not restarted — both offer to raise the same request again, which goes back
   through review.

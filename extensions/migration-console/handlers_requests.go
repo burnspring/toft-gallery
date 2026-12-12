@@ -166,6 +166,8 @@ type NewRequestData struct {
 	// Again names the request this one was prefilled from, so the page can say
 	// so rather than appearing to have remembered something.
 	Again string
+	// ReviewOff is the Settings switch: a request is approved as it is raised.
+	ReviewOff bool
 
 	// Gated is every target a request cannot name directly, each with the
 	// label of the target it takes releases from. Listed, never offered.
@@ -245,6 +247,7 @@ func (c *Console) handleNewRequestForm(w http.ResponseWriter, r *http.Request) {
 		DestSlug:           q.Get("slug"),
 		DestVisibility:     q.Get("visibility"),
 		Again:              q.Get("again"),
+		ReviewOff:          c.reviewOff(r.Context()),
 	}
 	// Every one of those is a *suggestion in a form field*, and none of them is
 	// trusted: the app is re-checked against what this person may raise for,
@@ -551,6 +554,7 @@ func (c *Console) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	// producer today, and it is worth more than a panel of placeholders.
 	c.recordDependencyCheck(ctx, sp, req)
 
+	c.approveUnreviewed(r, req, target, trimForm(r, "owner_group_id"))
 	c.redirect(w, r, "/requests/"+req.ID)
 }
 
@@ -727,6 +731,7 @@ func (c *Console) createPromotion(w http.ResponseWriter, r *http.Request, caller
 		Detail: fmt.Sprintf("%s, promoted from request #%d on %s → %s, release %s, as %s",
 			req.SourceAppName, upstream.Seq, target.RequiresLabel, target.Label, req.SourceReleaseLabel, destSlug)})
 	c.recordPromotionChecks(ctx, req, upstream, target)
+	c.approveUnreviewed(r, req, target, trimForm(r, "owner_group_id"))
 	c.redirect(w, r, "/requests/"+req.ID)
 }
 
@@ -751,4 +756,43 @@ func (c *Console) recordPromotionChecks(ctx context.Context, req, upstream *Requ
 	now := time.Now().UTC()
 	_ = c.store.SaveCheck(ctx, Check{ID: newID(), RequestID: req.ID, Kind: CheckLockfile,
 		Tool: "Toft SBOM", Status: status, Summary: summary, RanAt: &now})
+}
+
+// TargetInfo is what the request form says under the target when review is off.
+type TargetInfo struct {
+	Target    *Target
+	NeedGroup bool
+	Groups    []Group
+	Why       string
+}
+
+// handleTargetInfo is the fragment under the target on the request form. With
+// review on it is empty: the reviewer chooses the owning group. With review
+// off there is nobody to choose it, so a first migration to a target that
+// fixes no group asks the requester here, from that install's directory.
+func (c *Console) handleTargetInfo(w http.ResponseWriter, r *http.Request) {
+	caller := c.resolveCaller(r)
+	ctx := r.Context()
+	q := r.URL.Query()
+	if caller.Viewer == nil || !c.reviewOff(ctx) {
+		return
+	}
+	target, _ := c.store.GetTarget(ctx, q.Get("target_id"))
+	if target == nil || target.Kind != TargetKindTarget {
+		return
+	}
+	appID := q.Get("app_id")
+	if id := q.Get("promoted_from"); id != "" {
+		if up, _ := c.store.GetRequest(ctx, id); up != nil {
+			appID = up.SourceAppID
+		}
+	}
+	info := TargetInfo{Target: target}
+	if appID != "" && target.DefaultOwnerGroupID == "" {
+		if link, _ := c.store.FindLink(ctx, target.ID, appID); link == nil {
+			info.NeedGroup = true
+			info.Groups, info.Why = c.targetGroups(ctx, target)
+		}
+	}
+	c.render.fragment(w, "new", "targetinfo", info)
 }

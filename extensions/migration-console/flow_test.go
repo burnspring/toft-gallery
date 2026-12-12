@@ -520,3 +520,78 @@ func TestAPersonWithNoNameIsShownByEmail(t *testing.T) {
 		t.Fatalf("the id placeholder was not repaired: %q", got)
 	}
 }
+
+// Review is a setting. Off, a request is approved as it is raised, in the
+// requester's name, and sent; anything a person still has to decide — here the
+// owning group of a first migration — leaves it awaiting review, saying why.
+// On, the default, nothing changes.
+func TestReviewCanBeTurnedOffInSettings(t *testing.T) {
+	ctx := context.Background()
+	raise := func(hs *harness, extra url.Values) *Request {
+		form := url.Values{"app_id": {"orders"}, "deployment_id": {hs.source.deploys["orders"][0].ID},
+			"target_id": {"t-stage"}, "reason": {"r"}}
+		for k, v := range extra {
+			form[k] = v
+		}
+		if w := hs.do("ada", RoleViewer, "POST", "/requests/new", form); w.Code != http.StatusSeeOther {
+			t.Fatalf("raising: %s", refusal(w))
+		}
+		return hs.newest()
+	}
+
+	// On by default: the request waits.
+	hs := newHarness(t)
+	hs.source.release("orders", "orders", "ada", orders)
+	if got := raise(hs, nil); got.Status != StatusSubmitted {
+		t.Fatalf("with review on by default the request is %s", got.Status)
+	}
+
+	// Turned off on the Settings page: approved and sent.
+	hs = newHarness(t)
+	hs.source.release("orders", "orders", "ada", orders)
+	if w := hs.do("ada", RoleOwner, "POST", "/settings", url.Values{"review_shown": {"1"}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("saving settings: %d %s", w.Code, refusal(w))
+	}
+	if !hs.c.reviewOff(ctx) {
+		t.Fatal("unticking the box did not turn review off")
+	}
+	form := hs.do("ada", RoleViewer, "GET", "/target-info?target_id=t-stage&app_id=orders", nil).Body.String()
+	if !strings.Contains(form, `name="owner_group_id"`) {
+		t.Fatal("with review off, a first migration's form doesn't ask for the owning group")
+	}
+	req := raise(hs, url.Values{"owner_group_id": {"g-stage"}})
+	if req.Status != StatusApproved || req.DecidedByID != "ada" || req.OwnerGroupID != "g-stage" {
+		t.Fatalf("with review off the request is %s, decided by %q, owned by %q", req.Status, req.DecidedByID, req.OwnerGroupID)
+	}
+	hs.tick()
+	hs.tick()
+	if got := hs.request(req.ID); got.Status != StatusDeployed {
+		t.Fatalf("the unreviewed migration ended %s: %s", got.Status, got.Failure)
+	}
+
+	// Off, but nobody chose a group: it waits, and the history says why.
+	hs.source.release("orders2", "orders2", "ada", orders)
+	w := hs.do("ada", RoleViewer, "POST", "/requests/new", url.Values{"app_id": {"orders2"},
+		"deployment_id": {hs.source.deploys["orders2"][0].ID}, "target_id": {"t-stage"}, "reason": {"r"}})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("raising: %s", refusal(w))
+	}
+	waiting := hs.newest()
+	if waiting.Status != StatusSubmitted {
+		t.Fatalf("a request with no owning group was %s", waiting.Status)
+	}
+	evs, _ := hs.c.store.RequestEvents(ctx, waiting.ID)
+	said := false
+	for _, e := range evs {
+		said = said || (e.Action == "review.needed" && strings.Contains(e.Detail, "owning group"))
+	}
+	if !said {
+		t.Error("the history doesn't say why the request waits for a reviewer")
+	}
+
+	// Ticked again: review is back on.
+	hs.do("ada", RoleOwner, "POST", "/settings", url.Values{"review_shown": {"1"}, "require_review": {"on"}})
+	if hs.c.reviewOff(ctx) {
+		t.Error("ticking the box did not turn review back on")
+	}
+}

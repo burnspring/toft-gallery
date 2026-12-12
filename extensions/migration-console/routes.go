@@ -21,6 +21,7 @@ func (c *Console) routes() http.Handler {
 	mux.HandleFunc("GET /requests/new", c.handleNewRequestForm)
 	mux.HandleFunc("POST /requests/new", c.handleCreateRequest)
 	mux.HandleFunc("GET /releases", c.handleReleasePicker)
+	mux.HandleFunc("GET /target-info", c.handleTargetInfo)
 
 	// The assistant: off unless an editor switched it on (assistant.go).
 	mux.HandleFunc("GET /assistant", c.handleAssistant)

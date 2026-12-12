@@ -230,8 +230,10 @@ func (c *Console) setupSteps(ctx context.Context, caller Caller, caps map[string
 		{
 			Title: "Add at least one reviewer",
 			Body: "Reviewers approve and reject requests. Toft administrators aren’t reviewers " +
-				"unless they’re added under Setup → Reviewers.",
-			Done: len(reviewers) > 0,
+				"unless they’re added under Setup → Reviewers. Not needed if review is turned off " +
+				"in Setup → Settings.",
+			Done:     len(reviewers) > 0,
+			Optional: c.reviewOff(ctx),
 		},
 		reach,
 		schedule,

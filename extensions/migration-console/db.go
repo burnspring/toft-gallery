@@ -86,6 +86,10 @@ const (
 	SettingAttachmentMaxMB  = "attachment_max_mb"
 	SettingPrivateRangesOK  = "private_ranges_allowed"
 	SettingRequireNoteOnNew = "require_note_on_new_request"
+	// SettingReviewOff is "true" when requests do not need a reviewer's
+	// approval (Settings). Unset means they do: review is the default, and
+	// only an editor turning it off changes that.
+	SettingReviewOff = "review_off"
 	// SettingTickRefused is written when the platform refused to start the
 	// tick with jobs_unavailable, as "<RFC 3339 time> <the platform's words>",
 	// and cleared by the next start it accepts. It is not configuration: it is

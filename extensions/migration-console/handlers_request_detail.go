@@ -312,23 +312,9 @@ func (c *Console) handleApprove(w http.ResponseWriter, r *http.Request) {
 			"This request’s target was removed from the console, so nothing can be sent to it.")
 		return
 	}
-	// A promotion is approved only while it could still run, and only once a
-	// lockfile check the target asks for has passed or been waived. The push
-	// asks both again; this saves a reviewer approving something that cannot.
-	if req.PromotedFrom != "" {
-		upstream, _ := c.store.GetRequest(ctx, req.PromotedFrom)
-		if ok, why := c.promotableNow(ctx, upstream, target); !ok {
-			c.refuse(w, r, caller, http.StatusConflict, "This can’t be promoted now", why)
-			return
-		}
-		if target.RequiresLockfile {
-			checks, _ := c.store.Checks(ctx, req.ID)
-			if lc := CheckOf(checks, CheckLockfile); lc == nil || (lc.Status != CheckPass && lc.Status != CheckWaived) {
-				c.refuse(w, r, caller, http.StatusConflict, "The lockfile check hasn’t passed",
-					target.Label+" requires locked dependencies. A reviewer who didn’t raise this request can waive the check, with a reason, on this page.")
-				return
-			}
-		}
+	if title, why := c.notReady(ctx, req, target); title != "" {
+		c.refuse(w, r, caller, http.StatusConflict, title, why)
+		return
 	}
 	_ = r.ParseForm()
 
@@ -338,58 +324,12 @@ func (c *Console) handleApprove(w http.ResponseWriter, r *http.Request) {
 		"decided_at":      time.Now().UTC(),
 		"decision_reason": trimForm(r, "reason"),
 	}
-	// The approver is the only person who ever chooses the destination, and
-	// they choose it once — at the first deploy of a (target, source app) pair.
-	link, _ := c.store.FindLink(ctx, req.TargetID, req.SourceAppID)
-	if link == nil {
-		group := trimForm(r, "owner_group_id")
-		// **A target that names an owning group owns every app created on it.**
-		// It is the connection's setting, not the approver's choice: Stage's
-		// apps belong to Stage's group and Prod's to Prod's, whoever approves.
-		// Read from the target now, not from the copy on the request, so a
-		// change on the Targets page applies to requests already raised. It is
-		// checked against the target's directory below like any other.
-		if target.DefaultOwnerGroupID != "" {
-			group = target.DefaultOwnerGroupID
-		}
-		if group == "" {
-			c.refuse(w, r, caller, http.StatusUnprocessableEntity, "Choose an owning group",
-				"This is the app’s first migration to this target, so it will be created there and needs a group to own it. Choose one from the list on the request.")
-			return
-		}
-		// **Decide, then confirm — before the push rather than during it.**
-		//
-		// The group is checked against the target's own directory here, at the
-		// moment somebody chooses it, because the alternative is what this cost
-		// the first time: the approval succeeded, the schedule fired, the
-		// bundle went over, and the far side refused it with a sentence about a
-		// group having no eligible member. That failure is minutes late, it is
-		// on a page the approver has stopped looking at, and it is worded as a
-		// problem with the app rather than with the choice they just made.
-		//
-		// Three things are checked and the name is *taken from the directory*
-		// rather than from the form: a label the approver could type freely is
-		// a label that can disagree with the id beside it, and the ledger keeps
-		// both for ever.
-		groups, refusal := c.targetGroups(ctx, target)
-		if refusal != "" {
-			c.refuse(w, r, caller, http.StatusBadGateway, "Couldn’t check the target", refusal)
-			return
-		}
-		var chosen *Group
-		for i := range groups {
-			if groups[i].ID == group {
-				chosen = &groups[i]
-			}
-		}
+	// The approver chooses the owning group once — at the first deploy of a
+	// (target, source app) pair — unless the target names one (ownerGroup).
+	if link, _ := c.store.FindLink(ctx, req.TargetID, req.SourceAppID); link == nil {
+		chosen, status, title, why := c.ownerGroup(ctx, target, trimForm(r, "owner_group_id"))
 		if chosen == nil {
-			c.refuse(w, r, caller, http.StatusUnprocessableEntity, "That group isn’t on the target",
-				fmt.Sprintf("%s has no group with that id. Choose one from the list on the request.", target.Label))
-			return
-		}
-		if chosen.Members == 0 {
-			c.refuse(w, r, caller, http.StatusUnprocessableEntity, "That group has no members",
-				fmt.Sprintf("%s on %s has no members, so it can’t own an app. Choose another group, or ask an administrator there to add someone to it.", chosen.Name, target.Label))
+			c.refuse(w, r, caller, status, title, why)
 			return
 		}
 		fields["owner_group_id"] = chosen.ID
@@ -439,6 +379,116 @@ func (c *Console) handleApprove(w http.ResponseWriter, r *http.Request) {
 		c.tickSoon(r)
 	}
 	c.redirect(w, r, "/requests/"+req.ID)
+}
+
+// notReady is why a request can't be approved yet, or "" when it can: a
+// promotion is approved only while it could still run, and only once a
+// lockfile check the target asks for has passed or been waived. The push asks
+// both again; this saves approving something that cannot.
+func (c *Console) notReady(ctx context.Context, req *Request, target *Target) (title, why string) {
+	if req.PromotedFrom == "" {
+		return "", ""
+	}
+	upstream, _ := c.store.GetRequest(ctx, req.PromotedFrom)
+	if ok, why := c.promotableNow(ctx, upstream, target); !ok {
+		return "This can’t be promoted now", why
+	}
+	if target.RequiresLockfile {
+		checks, _ := c.store.Checks(ctx, req.ID)
+		if lc := CheckOf(checks, CheckLockfile); lc == nil || (lc.Status != CheckPass && lc.Status != CheckWaived) {
+			return "The lockfile check hasn’t passed",
+				target.Label + " requires locked dependencies. A reviewer who didn’t raise this request can waive the check, with a reason, on this page."
+		}
+	}
+	return "", ""
+}
+
+// ownerGroup is the group that will own an app a first migration creates on
+// target, checked against that install's own directory **before** the push
+// rather than during it: an approval that succeeded and then failed minutes
+// later on the far side, in words about the app rather than the choice, is
+// what this cost the first time. A target that names a group owns every app
+// created on it, whatever was chosen. The name is taken from the directory,
+// never a form, so the label and the id in the ledger cannot disagree.
+// It returns nil with a status, a title and why when the group can't be used.
+func (c *Console) ownerGroup(ctx context.Context, target *Target, group string) (*Group, int, string, string) {
+	if target.DefaultOwnerGroupID != "" {
+		group = target.DefaultOwnerGroupID
+	}
+	if group == "" {
+		return nil, http.StatusUnprocessableEntity, "Choose an owning group",
+			"This is the app’s first migration to this target, so it will be created there and needs a group to own it. Choose one from the list."
+	}
+	groups, refusal := c.targetGroups(ctx, target)
+	if refusal != "" {
+		return nil, http.StatusBadGateway, "Couldn’t check the target", refusal
+	}
+	for i := range groups {
+		if groups[i].ID != group {
+			continue
+		}
+		if groups[i].Members == 0 {
+			return nil, http.StatusUnprocessableEntity, "That group has no members",
+				fmt.Sprintf("%s on %s has no members, so it can’t own an app. Choose another group, or ask an administrator there to add someone to it.", groups[i].Name, target.Label)
+		}
+		return &groups[i], 0, "", ""
+	}
+	return nil, http.StatusUnprocessableEntity, "That group isn’t on the target",
+		fmt.Sprintf("%s has no group with that ID. Choose one from the list.", target.Label)
+}
+
+// reviewOff is the Settings switch: requests don't need a reviewer's approval.
+func (c *Console) reviewOff(ctx context.Context) bool {
+	settings, _ := c.store.Settings(ctx)
+	return settings[SettingReviewOff] == "true"
+}
+
+// approveUnreviewed approves a request the moment it is raised, when Settings
+// says requests need no reviewer. It is the reviewer's approval with nobody in
+// the reviewer's place: the same readiness and owning-group checks, recorded in
+// the requester's name and saying so. Anything that still needs a person — a
+// waiver, a promotion that can't run yet, a group nobody chose — leaves the
+// request awaiting review, and the history says why.
+func (c *Console) approveUnreviewed(r *http.Request, req *Request, target *Target, group string) {
+	ctx := r.Context()
+	if !c.reviewOff(ctx) {
+		return
+	}
+	wait := func(why string) {
+		_ = c.store.WriteEvent(ctx, Event{Action: "review.needed",
+			RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID,
+			Detail: "Review is off in Settings, but this needs a reviewer: " + why})
+	}
+	if title, why := c.notReady(ctx, req, target); title != "" {
+		wait(why)
+		return
+	}
+	fields := map[string]any{
+		"decided_by_id":   req.RequesterID,
+		"decided_by_name": req.RequesterName,
+		"decided_at":      time.Now().UTC(),
+		"decision_reason": "No review needed",
+	}
+	if link, _ := c.store.FindLink(ctx, req.TargetID, req.SourceAppID); link == nil {
+		chosen, _, title, why := c.ownerGroup(ctx, target, group)
+		if chosen == nil {
+			wait(title + ". " + why)
+			return
+		}
+		fields["owner_group_id"] = chosen.ID
+		fields["owner_group_name"] = chosen.Name
+	}
+	moved, err := c.store.SetStatusIf(ctx, req.ID, StatusSubmitted, StatusApproved, Event{
+		Action: "request.approved", ActorID: req.RequesterID, ActorName: req.RequesterName,
+		RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID,
+		Detail: "approved without review: review is off in Settings"}, fields)
+	if err != nil {
+		log.Printf("approving %s without review: %v", req.ID, err)
+		return
+	}
+	if moved {
+		c.tickSoon(r)
+	}
 }
 
 // handleWaiveCheck moves a failing lockfile check to waived, and
