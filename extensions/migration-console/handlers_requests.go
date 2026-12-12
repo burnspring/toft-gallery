@@ -517,6 +517,8 @@ func (c *Console) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	if destSlug == "" {
 		if link != nil && link.TargetAppSlug != "" {
 			destSlug = link.TargetAppSlug
+		} else if sameInstall(target, source) {
+			destSlug = sameInstallSlug(app.Slug, target.Label)
 		} else {
 			destSlug = app.Slug
 		}
@@ -687,11 +689,14 @@ func (c *Console) createPromotion(w http.ResponseWriter, r *http.Request, caller
 		return
 	}
 	link, _ := c.store.FindLink(ctx, target.ID, upstream.SourceAppID)
+	source, _ := c.store.SourceTarget(ctx)
 	destSlug := sanitizeSlug(trimForm(r, "destination_slug"))
 	if destSlug == "" {
 		switch {
 		case link != nil && link.TargetAppSlug != "":
 			destSlug = link.TargetAppSlug
+		case sameInstall(target, source):
+			destSlug = sameInstallSlug(upstream.SourceAppSlug, target.Label)
 		case upstream.DestinationSlug != "":
 			destSlug = upstream.DestinationSlug
 		default:

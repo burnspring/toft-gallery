@@ -69,16 +69,37 @@ func TestASlugIsWhatTheAppWillAnswerOn(t *testing.T) {
 // private without the allow-list.
 func TestTheSourceMayBeTheAddressToftGaveThisApp(t *testing.T) {
 	own := "http://127.0.0.1:8080"
-	if got, err := sourceAddress("http://127.0.0.1:8080/", own, nil); err != nil || got != own {
+	if got, err := ownAddress("http://127.0.0.1:8080/", own, nil); err != nil || got != own {
 		t.Errorf("the platform's own address was refused as the source: %q, %v", got, err)
 	}
-	if _, err := sourceAddress("http://127.0.0.1:9999", own, nil); err == nil {
+	if _, err := ownAddress("http://127.0.0.1:9999", own, nil); err == nil {
 		t.Error("a different loopback port rode the exception")
 	}
-	if _, err := sourceAddress("http://127.0.0.1:8080/api", own, nil); err == nil {
+	if _, err := ownAddress("http://127.0.0.1:8080/api", own, nil); err == nil {
 		t.Error("an address with a path rode the exception")
 	}
-	if _, err := sourceAddress("http://127.0.0.1:8080", "", nil); err == nil {
+	if _, err := ownAddress("http://127.0.0.1:8080", "", nil); err == nil {
 		t.Error("with no TOFT_API_URL a loopback source was accepted")
+	}
+}
+
+// A target may be this same install — how the console is tried before a second
+// install exists — and its first migration lands under another name.
+func TestSameInstallTarget(t *testing.T) {
+	src := &Target{Kind: TargetKindSource, BaseURL: "http://127.0.0.1:8080"}
+	same := &Target{Kind: TargetKindTarget, Label: "Test", BaseURL: "http://127.0.0.1:8080/"}
+	other := &Target{Kind: TargetKindTarget, Label: "Prod", BaseURL: "https://prod.example.com"}
+	if !sameInstall(same, src) || sameInstall(other, src) || sameInstall(same, nil) {
+		t.Fatal("sameInstall compares the base addresses")
+	}
+	if got := sameInstallSlug("orders", "Test"); got != "orders-test" {
+		t.Fatalf("got %q", got)
+	}
+	if got := sameInstallSlug("orders", "!!"); got != "orders-copy" {
+		t.Fatalf("got %q", got)
+	}
+	long := strings.Repeat("a", 60)
+	if got := sameInstallSlug(long, "Staging"); len(got) > maxSlugLen || !strings.HasSuffix(got, "-staging") {
+		t.Fatalf("got %q (%d)", got, len(got))
 	}
 }

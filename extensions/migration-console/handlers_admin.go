@@ -146,13 +146,7 @@ func (c *Console) handleSaveTarget(w http.ResponseWriter, r *http.Request) {
 	}
 	settings, _ := c.store.Settings(ctx)
 	ranges := strings.Split(settings[SettingPrivateRangesOK], ",")
-	var base string
-	var err error
-	if kind == TargetKindSource {
-		base, err = sourceAddress(trimForm(r, "base_url"), c.cfg.APIURL, ranges)
-	} else {
-		base, err = validateTargetURL(trimForm(r, "base_url"), ranges)
-	}
+	base, err := ownAddress(trimForm(r, "base_url"), c.cfg.APIURL, ranges)
 	if err != nil {
 		c.refuse(w, r, caller, http.StatusUnprocessableEntity, "That address can’t be used", err.Error())
 		return

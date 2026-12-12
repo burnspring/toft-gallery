@@ -29,20 +29,50 @@ func ownOrigin(apiURL string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-// sourceAddress is validateTargetURL for the **source** row, with one more
-// exception: the address the platform itself gave this app. That address is
-// nearly always loopback or a cluster-internal name — exactly what the rule
-// refuses — and it is not something a person typed but what Toft says it is,
-// so making an administrator allow-list 127.0.0.0/8 to add the install the
-// console is running on would be a step that protects nothing. Only the source
-// gets it: a target is always somewhere else.
-func sourceAddress(raw, apiURL string, allowedRanges []string) (string, error) {
+// ownAddress is validateTargetURL with one exception: the address the platform
+// itself gave this app. That address is nearly always loopback or a
+// cluster-internal name — exactly what the rule refuses — and it is not
+// something a person typed but what Toft says it is, so making an administrator
+// allow-list 127.0.0.0/8 to add the install the console is running on would be
+// a step that protects nothing.
+//
+// The source row needs it, and so may a target: pointing a target at this same
+// install is how the console is tried out before a second install exists. The
+// two rows still hold different keys — read-scoped for the source, deploy-scoped
+// for the target — and a migration to the same install lands under another name
+// (sameInstallSlug), because the source app already holds its own.
+func ownAddress(raw, apiURL string, allowedRanges []string) (string, error) {
 	if own := ownOrigin(apiURL); own != "" && ownOrigin(raw) == own {
 		if u, _ := url.Parse(strings.TrimSpace(raw)); u != nil && (u.Path == "" || u.Path == "/") && u.User == nil {
 			return own, nil
 		}
 	}
 	return validateTargetURL(raw, allowedRanges)
+}
+
+// sameInstall reports whether a target is the install the source row names.
+func sameInstall(target, source *Target) bool {
+	return target != nil && source != nil &&
+		strings.TrimRight(target.BaseURL, "/") == strings.TrimRight(source.BaseURL, "/")
+}
+
+// sameInstallSlug is the default name for an app's first migration to a target
+// that is this same install: the source slug would collide with the source app,
+// so the target's label is appended — orders on a target labelled "Test" lands
+// as orders-test. The base is cut, not the suffix, so the name still says where
+// it went.
+func sameInstallSlug(appSlug, targetLabel string) string {
+	base, suffix := sanitizeSlug(appSlug), sanitizeSlug(targetLabel)
+	if suffix == "" {
+		suffix = "copy"
+	}
+	if room := maxSlugLen - len(suffix) - 1; len(base) > room {
+		base = strings.Trim(base[:max(room, 0)], "-")
+	}
+	if base == "" {
+		return suffix
+	}
+	return base + "-" + suffix
 }
 
 func validateTargetURL(raw string, allowedRanges []string) (string, error) {
