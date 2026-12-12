@@ -615,11 +615,15 @@ func (p *Platform) CreateFromArchive(ctx context.Context, zipBytes []byte, name,
 // PushVersion is every later deploy of a pair. Slug and visibility ride with the
 // bundle, because a promotion decides what the destination is called and who
 // may see it as much as it decides what code it runs.
-func (p *Platform) PushVersion(ctx context.Context, appID string, zipBytes []byte, slug, visibility string) (*UploadResult, error) {
-	body, ct, err := bundleForm(map[string]string{
-		"slug":       slug,
-		"visibility": visibility,
-	}, "bundle.zip", zipBytes)
+//
+// A name rides too, empty meaning unchanged. An install from before pushes
+// carried one ignores it, so a rename there simply doesn't happen.
+func (p *Platform) PushVersion(ctx context.Context, appID string, zipBytes []byte, name, slug, visibility string) (*UploadResult, error) {
+	fields := map[string]string{"slug": slug, "visibility": visibility}
+	if name != "" {
+		fields["name"] = name
+	}
+	body, ct, err := bundleForm(fields, "bundle.zip", zipBytes)
 	if err != nil {
 		return nil, err
 	}

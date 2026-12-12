@@ -162,6 +162,7 @@ type NewRequestData struct {
 	Reason             string
 	Note               string
 	DestSlug           string
+	DestName           string
 	DestVisibility     string
 	// Again names the request this one was prefilled from, so the page can say
 	// so rather than appearing to have remembered something.
@@ -245,6 +246,7 @@ func (c *Console) handleNewRequestForm(w http.ResponseWriter, r *http.Request) {
 		Reason:             q.Get("reason"),
 		Note:               q.Get("note"),
 		DestSlug:           q.Get("slug"),
+		DestName:           q.Get("name"),
 		DestVisibility:     q.Get("visibility"),
 		Again:              q.Get("again"),
 		ReviewOff:          c.reviewOff(r.Context()),
@@ -509,6 +511,10 @@ func (c *Console) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	if destSlug == "" {
 		destSlug = defaultSlug(link, target, source, app.Slug, "")
 	}
+	destName := appName(trimForm(r, "destination_name"))
+	if destName == "" {
+		destName = defaultName(link, app.Name, "")
+	}
 
 	req := &Request{
 		ID:                    newID(),
@@ -525,6 +531,7 @@ func (c *Console) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		Reason:                trimForm(r, "reason"),
 		Note:                  trimForm(r, "note"),
 		DestinationSlug:       destSlug,
+		DestinationName:       destName,
 		DestinationVisibility: trimForm(r, "destination_visibility"),
 		OwnerGroupID:          target.DefaultOwnerGroupID,
 		OwnerGroupName:        target.DefaultOwnerGroupName,
@@ -681,6 +688,10 @@ func (c *Console) createPromotion(w http.ResponseWriter, r *http.Request, caller
 	if destSlug == "" {
 		destSlug = defaultSlug(link, target, source, upstream.SourceAppSlug, upstream.DestinationSlug)
 	}
+	destName := appName(trimForm(r, "destination_name"))
+	if destName == "" {
+		destName = defaultName(link, upstream.SourceAppName, upstream.DestinationName)
+	}
 
 	req := &Request{
 		ID:                    newID(),
@@ -697,6 +708,7 @@ func (c *Console) createPromotion(w http.ResponseWriter, r *http.Request, caller
 		Reason:                trimForm(r, "reason"),
 		Note:                  trimForm(r, "note"),
 		DestinationSlug:       destSlug,
+		DestinationName:       destName,
 		DestinationVisibility: vis,
 		OwnerGroupID:          target.DefaultOwnerGroupID,
 		OwnerGroupName:        target.DefaultOwnerGroupName,
@@ -759,11 +771,40 @@ func defaultSlug(link *Link, target, source *Target, appSlug, upstreamSlug strin
 	return appSlug
 }
 
+// appName is a display name as Toft takes one: trimmed, at most 100
+// characters, no control characters. "" when nothing usable is left.
+func appName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(s))
+	if r := []rune(s); len(r) > 100 {
+		s = strings.TrimSpace(string(r[:100]))
+	}
+	return s
+}
+
+// defaultName is what an app is called on a target when nobody typed a name:
+// what it is called there already, the upstream request's choice for a
+// promotion, or its name here.
+func defaultName(link *Link, appName, upstreamName string) string {
+	switch {
+	case link != nil && link.TargetAppName != "":
+		return link.TargetAppName
+	case upstreamName != "":
+		return upstreamName
+	}
+	return appName
+}
+
 // TargetInfo is what the request form shows once an app and a target are
 // chosen: the name the app will have there, and with review off, what a
 // reviewer would otherwise have decided.
 type TargetInfo struct {
 	Target    *Target
+	Name      string
 	Slug      string
 	Existing  bool
 	ReviewOff bool
@@ -788,18 +829,19 @@ func (c *Console) handleTargetInfo(w http.ResponseWriter, r *http.Request) {
 	if target == nil || target.Kind != TargetKindTarget {
 		return
 	}
-	var appID, appSlug, upstreamSlug string
+	var appID, appSlug, appTitle, upstreamSlug, upstreamName string
 	if id := q.Get("promoted_from"); id != "" {
 		up, _ := c.store.GetRequest(ctx, id)
 		if up == nil {
 			return
 		}
-		appID, appSlug, upstreamSlug = up.SourceAppID, up.SourceAppSlug, up.DestinationSlug
+		appID, appSlug, appTitle = up.SourceAppID, up.SourceAppSlug, up.SourceAppName
+		upstreamSlug, upstreamName = up.DestinationSlug, up.DestinationName
 	} else if appID = q.Get("app_id"); appID != "" {
 		apps, _, _ := c.raisableApps(ctx, caller)
 		for _, a := range apps {
 			if a.ID == appID {
-				appSlug = a.Slug
+				appSlug, appTitle = a.Slug, a.Name
 			}
 		}
 	}
@@ -812,6 +854,9 @@ func (c *Console) handleTargetInfo(w http.ResponseWriter, r *http.Request) {
 		Slug: sanitizeSlug(q.Get("slug"))}
 	if info.Slug == "" {
 		info.Slug = defaultSlug(link, target, source, appSlug, upstreamSlug)
+	}
+	if info.Name = appName(q.Get("name")); info.Name == "" {
+		info.Name = defaultName(link, appTitle, upstreamName)
 	}
 	if info.ReviewOff && link == nil && target.DefaultOwnerGroupID == "" {
 		info.NeedGroup = true

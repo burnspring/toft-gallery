@@ -639,3 +639,45 @@ func TestAReviewerCanBeRemoved(t *testing.T) {
 		t.Fatalf("the roster went from %d to %d", before, len(after))
 	}
 }
+
+// The app's display name on the target is chosen beside its slug: sent when
+// the app is created there, and sent again — renaming it — on a later request.
+func TestTheAppNameOnTheTargetIsChosenAndCarried(t *testing.T) {
+	hs := newHarness(t)
+	hs.source.release("orders", "orders", "ada", orders)
+	body := hs.do("ada", RoleViewer, "GET", "/target-info?target_id=t-stage&app_id=orders", nil).Body.String()
+	if !strings.Contains(body, `name="destination_name"`) {
+		t.Fatal("the form doesn't offer the app name")
+	}
+	raise := func(name string) *Request {
+		w := hs.do("ada", RoleViewer, "POST", "/requests/new", url.Values{"app_id": {"orders"},
+			"deployment_id": {hs.source.deploys["orders"][0].ID}, "target_id": {"t-stage"},
+			"reason": {"r"}, "destination_name": {name}, "owner_group_id": {"g-stage"}})
+		if w.Code != http.StatusSeeOther {
+			t.Fatalf("raising: %s", refusal(w))
+		}
+		req := hs.newest()
+		hs.approve(req.ID, "grace", url.Values{"owner_group_id": {"g-stage"}})
+		hs.tick()
+		hs.tick()
+		return hs.request(req.ID)
+	}
+	first := raise("Orders (staging)")
+	if first.Status != StatusDeployed {
+		t.Fatalf("the first migration ended %s: %s", first.Status, first.Failure)
+	}
+	if a := hs.stage.apps[first.TargetAppID]; a == nil || a.Name != "Orders (staging)" {
+		t.Fatalf("the app was created as %+v", a)
+	}
+	if got := hs.do("ada", RoleViewer, "GET", "/target-info?target_id=t-stage&app_id=orders", nil).Body.String(); !strings.Contains(got, `value="Orders (staging)"`) {
+		t.Error("a later request doesn't start from the name the app has there")
+	}
+	hs.source.release("orders", "orders", "ada", orders)
+	second := raise("Orders — staging")
+	if second.Status != StatusDeployed {
+		t.Fatalf("the second migration ended %s: %s", second.Status, second.Failure)
+	}
+	if a := hs.stage.apps[first.TargetAppID]; a == nil || a.Name != "Orders — staging" {
+		t.Fatalf("a later request didn't rename the app: %+v", a)
+	}
+}

@@ -254,3 +254,8 @@ CREATE TABLE IF NOT EXISTS mc_people (
     email    text NOT NULL DEFAULT '',
     seen_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- The app's display name on the target, chosen beside its slug. Empty on rows
+-- from before it existed, which send the source app's name as they always did.
+ALTER TABLE mc_requests ADD COLUMN IF NOT EXISTS destination_name text NOT NULL DEFAULT '';
+ALTER TABLE mc_links ADD COLUMN IF NOT EXISTS target_app_name text NOT NULL DEFAULT '';

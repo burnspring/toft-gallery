@@ -128,6 +128,7 @@ type Link struct {
 	SourceAppName    string
 	TargetAppID      string
 	TargetAppSlug    string
+	TargetAppName    string
 	TargetVisibility string
 	LastDeploymentID string
 	CreatedAt        time.Time
@@ -150,6 +151,7 @@ type Request struct {
 	Reason                string
 	Note                  string
 	DestinationSlug       string
+	DestinationName       string
 	DestinationVisibility string
 	OwnerGroupID          string
 	OwnerGroupName        string

@@ -249,6 +249,14 @@ already taken on the target fails the push with the target's own words
 request and raise it again. Slugs are cut to 54 characters, the platform's
 ceiling.
 
+**The app name and the slug are both chosen.** The request form shows the
+app's display name and its slug on the target, filled in with what they will
+be: what the app is called there already, else its name and slug here. Either
+can be changed when raising, while it awaits review, or at approval, and a
+later request that changes them renames the app there. Renaming the display
+name on a later request needs a target running Toft 0.10 with name-on-push;
+an older one keeps the name it has.
+
 **A first migration to a target needs a group on that target.** A deploy key
 belongs to nobody, so an app the console creates has to be owned by a group over
 there — and the approval screen reads that install's group directory and offers

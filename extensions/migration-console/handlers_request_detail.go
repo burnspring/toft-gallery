@@ -338,6 +338,9 @@ func (c *Console) handleApprove(w http.ResponseWriter, r *http.Request) {
 	if slug := sanitizeSlug(trimForm(r, "destination_slug")); slug != "" {
 		fields["destination_slug"] = slug
 	}
+	if name := appName(trimForm(r, "destination_name")); name != "" {
+		fields["destination_name"] = name
+	}
 	if vis := trimForm(r, "destination_visibility"); vis != "" {
 		if !validVisibility(vis) {
 			c.refuse(w, r, caller, http.StatusUnprocessableEntity, "Choose a valid visibility",
@@ -803,6 +806,10 @@ func (c *Console) handleDestination(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Enter the app’s name on the target.", http.StatusUnprocessableEntity)
 		return
 	}
+	name := appName(trimForm(r, "destination_name"))
+	if name == "" {
+		name = req.DestinationName
+	}
 	vis := trimForm(r, "destination_visibility")
 	if !validVisibility(vis) {
 		http.Error(w, "Choose private, signed-in viewers or public.", http.StatusUnprocessableEntity)
@@ -811,12 +818,12 @@ func (c *Console) handleDestination(w http.ResponseWriter, r *http.Request) {
 	if err := c.store.UpdateRequestFields(r.Context(), req.ID, Event{
 		Action: "request.destination_changed", ActorID: caller.ID(), ActorName: caller.Name(),
 		RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID,
-		Detail: fmt.Sprintf("as %s, %s", slug, visibilityWord(vis))},
-		map[string]any{"destination_slug": slug, "destination_visibility": vis}); err != nil {
+		Detail: fmt.Sprintf("%s, as %s, %s", name, slug, visibilityWord(vis))},
+		map[string]any{"destination_slug": slug, "destination_name": name, "destination_visibility": vis}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	req.DestinationSlug, req.DestinationVisibility = slug, vis
+	req.DestinationSlug, req.DestinationName, req.DestinationVisibility = slug, name, vis
 	link, _ := c.store.FindLink(r.Context(), req.TargetID, req.SourceAppID)
 	c.render.fragment(w, "request", "destination", RequestData{
 		Request: *req, Link: link, Viewers: viewers, MayEdit: true, MayEditDestination: true,

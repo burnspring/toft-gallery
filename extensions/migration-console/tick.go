@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -322,7 +323,7 @@ func (c *Console) afterSuccess(ctx context.Context, req *Request, d *Deployment)
 	l := &Link{
 		ID: newID(), TargetID: req.TargetID,
 		SourceAppID: req.SourceAppID, SourceAppSlug: req.SourceAppSlug, SourceAppName: req.SourceAppName,
-		TargetAppID: req.TargetAppID, TargetAppSlug: req.DestinationSlug,
+		TargetAppID: req.TargetAppID, TargetAppSlug: req.DestinationSlug, TargetAppName: req.DestinationName,
 		TargetVisibility: req.DestinationVisibility,
 		LastDeploymentID: d.ID, CreatedAt: time.Now().UTC(), CreatedByName: req.DecidedByName,
 	}
@@ -663,7 +664,7 @@ func (c *Console) push(ctx context.Context, req *Request, actor string) (bool, e
 
 	var result *UploadResult
 	if req.TargetAppID != "" {
-		result, err = tp.PushVersion(ctx, req.TargetAppID, zip, req.DestinationSlug, req.DestinationVisibility)
+		result, err = tp.PushVersion(ctx, req.TargetAppID, zip, req.DestinationName, req.DestinationSlug, req.DestinationVisibility)
 	} else {
 		// The env var *names* the source app declares, with empty values for
 		// the target's administrator to fill in. A later promotion sends none:
@@ -680,7 +681,7 @@ func (c *Console) push(ctx context.Context, req *Request, actor string) (bool, e
 			envSeed = EnvNamesJSON(detail.EnvKeys)
 			envSensitive = EnvSensitiveJSON(detail.EnvSensitive)
 		}
-		result, err = tp.CreateFromArchive(ctx, zip, req.SourceAppName, req.DestinationSlug,
+		result, err = tp.CreateFromArchive(ctx, zip, cmp.Or(req.DestinationName, req.SourceAppName), req.DestinationSlug,
 			req.OwnerGroupID, req.DestinationVisibility, envSeed, envSensitive)
 	}
 	if err != nil {

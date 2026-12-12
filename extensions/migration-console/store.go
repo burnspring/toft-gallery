@@ -182,13 +182,14 @@ func (s *Store) RemoveReviewer(ctx context.Context, id string) error {
 // --- Links ------------------------------------------------------------------
 
 const linkCols = `id, target_id, source_app_id, source_app_slug, source_app_name,
-	target_app_id, target_app_slug, target_visibility, last_deployment_id, created_at, created_by_name`
+	target_app_id, target_app_slug, target_visibility, last_deployment_id, created_at, created_by_name,
+	target_app_name`
 
 func scanLink(row pgx.Row) (*Link, error) {
 	var l Link
 	err := row.Scan(&l.ID, &l.TargetID, &l.SourceAppID, &l.SourceAppSlug, &l.SourceAppName,
 		&l.TargetAppID, &l.TargetAppSlug, &l.TargetVisibility, &l.LastDeploymentID,
-		&l.CreatedAt, &l.CreatedByName)
+		&l.CreatedAt, &l.CreatedByName, &l.TargetAppName)
 	if err != nil {
 		return nil, err
 	}
@@ -230,17 +231,18 @@ func (s *Store) FindLink(ctx context.Context, targetID, sourceAppID string) (*Li
 func (s *Store) SaveLink(ctx context.Context, l *Link) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO mc_links (`+linkCols+`)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		ON CONFLICT (target_id, source_app_id) DO UPDATE SET
 			target_app_id=EXCLUDED.target_app_id,
 			target_app_slug=EXCLUDED.target_app_slug,
+			target_app_name=EXCLUDED.target_app_name,
 			target_visibility=EXCLUDED.target_visibility,
 			last_deployment_id=EXCLUDED.last_deployment_id,
 			source_app_slug=EXCLUDED.source_app_slug,
 			source_app_name=EXCLUDED.source_app_name`,
 		l.ID, l.TargetID, l.SourceAppID, l.SourceAppSlug, l.SourceAppName,
 		l.TargetAppID, l.TargetAppSlug, l.TargetVisibility, l.LastDeploymentID,
-		l.CreatedAt, l.CreatedByName)
+		l.CreatedAt, l.CreatedByName, l.TargetAppName)
 	return err
 }
 
@@ -256,7 +258,7 @@ const requestCols = `id, seq, status, target_id, source_app_id, source_app_slug,
 	reason, note, destination_slug, destination_visibility, owner_group_id, owner_group_name,
 	target_app_id, notify_requester, scheduled_for, via, decided_by_id, decided_by_name,
 	decided_at, decision_reason, drift_note, bundle_sha256, bundle_bytes, target_deployment_id,
-	failure, COALESCE(promoted_from, ''), created_at, updated_at`
+	failure, COALESCE(promoted_from, ''), created_at, updated_at, destination_name`
 
 func scanRequest(row pgx.Row) (*Request, error) {
 	var r Request
@@ -266,7 +268,7 @@ func scanRequest(row pgx.Row) (*Request, error) {
 		&r.DestinationVisibility, &r.OwnerGroupID, &r.OwnerGroupName, &r.TargetAppID,
 		&r.NotifyRequester, &r.ScheduledFor, &r.Via, &r.DecidedByID, &r.DecidedByName,
 		&r.DecidedAt, &r.DecisionReason, &r.DriftNote, &r.BundleSHA256, &r.BundleBytes,
-		&r.TargetDeploymentID, &r.Failure, &r.PromotedFrom, &r.CreatedAt, &r.UpdatedAt)
+		&r.TargetDeploymentID, &r.Failure, &r.PromotedFrom, &r.CreatedAt, &r.UpdatedAt, &r.DestinationName)
 	if err != nil {
 		return nil, err
 	}
@@ -342,12 +344,12 @@ func (s *Store) InsertRequest(ctx context.Context, r *Request) error {
 		INSERT INTO mc_requests (id, status, target_id, source_app_id, source_app_slug, source_app_name,
 			source_deployment_id, source_release_label, requester_id, requester_name, requester_email,
 			reason, note, destination_slug, destination_visibility, owner_group_id, owner_group_name,
-			target_app_id, notify_requester, via, promoted_from)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NULLIF($21,''))`,
+			target_app_id, notify_requester, via, promoted_from, destination_name)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NULLIF($21,''),$22)`,
 		r.ID, r.Status, r.TargetID, r.SourceAppID, r.SourceAppSlug, r.SourceAppName,
 		r.SourceDeploymentID, r.SourceReleaseLabel, r.RequesterID, r.RequesterName, r.RequesterEmail,
 		r.Reason, r.Note, r.DestinationSlug, r.DestinationVisibility, r.OwnerGroupID, r.OwnerGroupName,
-		r.TargetAppID, r.NotifyRequester, r.Via, r.PromotedFrom)
+		r.TargetAppID, r.NotifyRequester, r.Via, r.PromotedFrom, r.DestinationName)
 	return err
 }
 

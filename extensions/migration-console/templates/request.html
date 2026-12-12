@@ -170,9 +170,15 @@
           {{end}}
         </div>
         {{end}}
-        <div class="field">
-          <label for="dslug">Name on {{if $d.Target}}{{$d.Target.Label}}{{else}}the target{{end}}</label>
-          <input id="dslug" name="destination_slug" value="{{$d.DestinationSlug}}" required>
+        <div class="row">
+          <div class="field">
+            <label for="dname">App name on {{if $d.Target}}{{$d.Target.Label}}{{else}}the target{{end}}</label>
+            <input id="dname" name="destination_name" value="{{or $d.DestinationName $d.SourceAppName}}" required maxlength="100">
+          </div>
+          <div class="field">
+            <label for="dslug">Slug</label>
+            <input id="dslug" name="destination_slug" value="{{$d.DestinationSlug}}" required>
+          </div>
         </div>
         <p class="small">Approving sends release <strong class="mono">{{relref $d.SourceReleaseLabel}}</strong>
            to {{if $d.Target}}<strong>{{$d.Target.Label}}</strong>{{else}}the target{{end}}.</p>
@@ -261,7 +267,8 @@
       <dl class="facts">
         <dt>State</dt><dd>{{template "_chip" $d.Status}}</dd>
         {{if $d.Target}}<dt>Target</dt><dd>{{$d.Target.Label}}</dd>{{end}}
-        <dt>Name on target</dt><dd class="mono">{{$d.DestinationSlug}}</dd>
+        <dt>App name on target</dt><dd>{{or $d.DestinationName $d.SourceAppName}}</dd>
+        <dt>Slug on target</dt><dd class="mono">{{$d.DestinationSlug}}</dd>
         {{if $d.DestinationVisibility}}<dt>Visibility</dt><dd>{{$d.DestinationVisibility}}</dd>{{end}}
         <dt>Release</dt><dd class="mono">{{relref $d.SourceReleaseLabel}}
           <div class="xs muted sub">{{relwhen $d.SourceReleaseLabel}}</div></dd>
@@ -343,7 +350,11 @@
     <form class="row" style="margin-top:12px" hx-post="{{url (printf "/requests/%s/destination" .ID)}}"
           hx-target="#destination" hx-swap="outerHTML">
       <div class="field">
-        <label for="ds">Name on the target</label>
+        <label for="dn">App name</label>
+        <input id="dn" name="destination_name" value="{{or .DestinationName .SourceAppName}}" required maxlength="100">
+      </div>
+      <div class="field">
+        <label for="ds">Slug</label>
         <input id="ds" name="destination_slug" value="{{.DestinationSlug}}" required>
       </div>
       <div class="field">
@@ -357,8 +368,8 @@
       </div>
       <div class="field" style="flex:0 0 auto;align-self:end"><button type="submit">Save</button></div>
     </form>
-    <p class="hint">The requester and reviewers can change these until it’s decided. The name
-       carries over to later requests for this app and target.</p>
+    <p class="hint">The requester and reviewers can change these until it’s decided. They
+       carry over to later requests for this app and target.</p>
     {{end}}
   </div>
 </div>
@@ -459,9 +470,9 @@
   {{if .PromotedFrom}}
   {{/* A promotion is raised again as a promotion of the same upstream
        request, which is then held to every condition afresh. */}}
-  <a class="btn small" href="{{url "/requests/new"}}?again={{.ID}}&amp;promote={{.PromotedFrom}}&amp;target={{.TargetID}}&amp;slug={{.DestinationSlug}}&amp;visibility={{.DestinationVisibility}}&amp;reason={{.Reason}}&amp;note={{.Note}}">Raise the same promotion again →</a>
+  <a class="btn small" href="{{url "/requests/new"}}?again={{.ID}}&amp;promote={{.PromotedFrom}}&amp;target={{.TargetID}}&amp;slug={{.DestinationSlug}}&amp;name={{.DestinationName}}&amp;visibility={{.DestinationVisibility}}&amp;reason={{.Reason}}&amp;note={{.Note}}">Raise the same promotion again →</a>
   {{else}}
-  <a class="btn small" href="{{url "/requests/new"}}?again={{.ID}}&amp;app={{.SourceAppID}}&amp;deployment={{.SourceDeploymentID}}&amp;target={{.TargetID}}&amp;slug={{.DestinationSlug}}&amp;visibility={{.DestinationVisibility}}&amp;reason={{.Reason}}&amp;note={{.Note}}">Raise the same request again →</a>
+  <a class="btn small" href="{{url "/requests/new"}}?again={{.ID}}&amp;app={{.SourceAppID}}&amp;deployment={{.SourceDeploymentID}}&amp;target={{.TargetID}}&amp;slug={{.DestinationSlug}}&amp;name={{.DestinationName}}&amp;visibility={{.DestinationVisibility}}&amp;reason={{.Reason}}&amp;note={{.Note}}">Raise the same request again →</a>
   {{end}}
 </p>
 {{end}}

@@ -290,7 +290,7 @@ func (c *Console) handleSendNewest(w http.ResponseWriter, r *http.Request) {
 		SourceAppID: link.SourceAppID, SourceAppSlug: link.SourceAppSlug, SourceAppName: link.SourceAppName,
 		SourceDeploymentID: newest.ID, SourceReleaseLabel: newest.Label(),
 		RequesterID: caller.ID(), RequesterName: caller.Name(), RequesterEmail: caller.Email(),
-		Reason: reason, DestinationSlug: link.TargetAppSlug, TargetAppID: link.TargetAppID,
+		Reason: reason, DestinationSlug: link.TargetAppSlug, DestinationName: link.TargetAppName, TargetAppID: link.TargetAppID,
 		Via: "fast_track", NotifyRequester: false,
 	}
 	if err := c.store.InsertRequest(ctx, req); err != nil {
@@ -356,7 +356,7 @@ func (c *Console) sendNewestPromotion(w http.ResponseWriter, r *http.Request, ca
 		SourceAppID: upstream.SourceAppID, SourceAppSlug: upstream.SourceAppSlug, SourceAppName: upstream.SourceAppName,
 		SourceDeploymentID: upstream.SourceDeploymentID, SourceReleaseLabel: upstream.SourceReleaseLabel,
 		RequesterID: caller.ID(), RequesterName: caller.Name(), RequesterEmail: caller.Email(),
-		Reason: reason, DestinationSlug: link.TargetAppSlug, TargetAppID: link.TargetAppID,
+		Reason: reason, DestinationSlug: link.TargetAppSlug, DestinationName: link.TargetAppName, TargetAppID: link.TargetAppID,
 		Via: "fast_track", NotifyRequester: false, PromotedFrom: upstream.ID,
 	}
 	if err := c.store.InsertRequest(ctx, req); err != nil {

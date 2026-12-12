@@ -200,6 +200,17 @@ func newFakeInstall(t *testing.T, name string) *fakeInstall {
 	})
 	mux.HandleFunc("POST /api/v1/apps/{id}/upload", func(w http.ResponseWriter, r *http.Request) {
 		body := f.readZip(r)
+		// A push may rename the app, as the platform's upload does.
+		f.mu.Lock()
+		if a := f.apps[r.PathValue("id")]; a != nil {
+			if v := r.FormValue("name"); v != "" {
+				a.Name = v
+			}
+			if v := r.FormValue("slug"); v != "" {
+				a.Slug = v
+			}
+		}
+		f.mu.Unlock()
 		j(w, f.build(r.PathValue("id"), body))
 	})
 	f.srv = httptest.NewServer(mux)
