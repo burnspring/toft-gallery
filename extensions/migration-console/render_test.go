@@ -485,3 +485,27 @@ func TestAPromotedRequestRendersInEveryCheckState(t *testing.T) {
 		t.Errorf("raising a promotion again does not promote the same upstream: %s", buf.String())
 	}
 }
+
+// The preselected release says where it came from — an earlier request or the
+// assistant — and says nothing extra when it is the one serving anyway.
+func TestThePreselectedReleaseSaysWhereItCameFrom(t *testing.T) {
+	r := newRenderer(newURLs("/apps/mc"))
+	render := func(current, again bool) string {
+		var buf bytes.Buffer
+		rows := []ReleaseRow{{Deployment: Deployment{ID: "d1", Status: "success", Current: current}, Wanted: true}}
+		if err := r.pages["new"].ExecuteTemplate(&buf, "releases",
+			map[string]any{"AppID": "a1", "Rows": rows, "WantedAny": true, "Again": again}); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	if got := render(true, true); strings.Contains(got, "From the earlier request") || !strings.Contains(got, "Serving now") {
+		t.Error("a preselected release that is serving gets a second label")
+	}
+	if got := render(false, true); !strings.Contains(got, "From the earlier request") {
+		t.Error("a release copied from an earlier request isn't labelled so")
+	}
+	if got := render(false, false); !strings.Contains(got, "Suggested") || strings.Contains(got, "earlier request") {
+		t.Error("the assistant's release is labelled as coming from an earlier request")
+	}
+}

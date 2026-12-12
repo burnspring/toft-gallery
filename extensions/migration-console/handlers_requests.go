@@ -318,6 +318,9 @@ func (c *Console) handleReleasePicker(w http.ResponseWriter, r *http.Request) {
 	// which is the honest outcome, because the bytes somebody approved are gone
 	// and no other release is a substitute for them.
 	want := r.URL.Query().Get("want")
+	// A release is named either by "raise it again" (again set) or by the
+	// assistant's prepared form (not), and the picker says which.
+	again := r.URL.Query().Get("again") != ""
 	source, err := c.store.SourceTarget(r.Context())
 	if err != nil || source == nil {
 		c.render.fragment(w, "new", "releases", map[string]any{
@@ -368,6 +371,7 @@ func (c *Console) handleReleasePicker(w http.ResponseWriter, r *http.Request) {
 		// the person following that link asked for those bytes; with nothing
 		// copied, or nothing found, the current release keeps it as before.
 		"WantedAny": found,
+		"Again":     again,
 		// Said out loud rather than passed over: somebody followed a link
 		// offering to send the same release again and it is not on the list.
 		"Gone": want != "" && !found,
