@@ -155,6 +155,12 @@ func (a *Console) fetchViewer(ctx context.Context, r *http.Request) (*Viewer, er
 	if blob != "" && a.viewers != nil {
 		a.viewers.put(blobKey(blob), &v, time.Now())
 	}
+	// Remembered so the reviewer picker can offer this person (store.SeePerson).
+	// Only on a lookup the cache missed, so it is a write per person per few
+	// minutes rather than per page.
+	if a.store != nil && v.ID != "" {
+		_ = a.store.SeePerson(ctx, Person{ID: v.ID, Name: v.Name, Email: v.Email})
+	}
 	return &v, nil
 }
 

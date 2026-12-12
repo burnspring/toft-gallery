@@ -202,8 +202,9 @@ notes, documents, people) behind one line each.
   what happens next is decided on that install.
 - It cannot list your users. The key it holds may read group names, counts and
   addresses and never who is in a group, so where it asks for a person it
-  suggests the people it already has a name for — anyone who has raised, decided
-  or been named on a request here — and accepts any Toft user id.
+  offers the people it already has a name for — anyone who has opened the
+  console, or raised, decided or been named on a request here — and accepts any
+  Toft user id. Adding a reviewer offers this install's groups the same way.
 
 ## Things worth knowing
 

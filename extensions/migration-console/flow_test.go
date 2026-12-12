@@ -466,3 +466,29 @@ func TestATargetCanBeThisSameInstall(t *testing.T) {
 		t.Fatalf("the install did not receive the release back")
 	}
 }
+
+// The reviewer picker offers whoever has opened the console, and adds them by
+// the name the platform gave rather than by anything the form says.
+func TestTheReviewerPickerOffersWhoeverOpenedTheConsole(t *testing.T) {
+	hs := newHarness(t)
+	hs.users["mary"] = Viewer{ID: "mary", Name: "Mary", Email: "mary@example.com"}
+	hs.do("mary", RoleViewer, "GET", "/", nil)
+
+	page := hs.do("ada", RoleOwner, "GET", "/reviewers", nil).Body.String()
+	if !strings.Contains(page, `value="user:mary"`) {
+		t.Fatalf("somebody who opened the console is not offered as a reviewer")
+	}
+	if w := hs.do("ada", RoleOwner, "POST", "/reviewers", url.Values{"who": {"user:mary"}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("adding a picked reviewer: %s", refusal(w))
+	}
+	roster, _ := hs.c.store.ListReviewers(context.Background())
+	for _, rv := range roster {
+		if rv.SubjectID == "mary" {
+			if rv.SubjectType != "user" || rv.SubjectName != "Mary" {
+				t.Fatalf("added as %s %q", rv.SubjectType, rv.SubjectName)
+			}
+			return
+		}
+	}
+	t.Fatal("the picked reviewer is not on the roster")
+}

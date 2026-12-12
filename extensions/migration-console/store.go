@@ -564,6 +564,9 @@ func (s *Store) KnownPeople(ctx context.Context) ([]Person, error) {
 			UNION ALL
 			SELECT subject_id, subject_name, '', added_at
 			  FROM mc_reviewers WHERE subject_type = 'user'
+			UNION ALL
+			SELECT user_id, name, email, seen_at
+			  FROM mc_people
 		)
 		SELECT DISTINCT ON (id) id, name, email
 		  FROM seen ORDER BY id, at DESC`)
@@ -929,4 +932,14 @@ func (s *Store) RequestEvents(ctx context.Context, requestID string) ([]Event, e
 
 func (s *Store) AppEvents(ctx context.Context, appID string) ([]Event, error) {
 	return s.listEvents(ctx, `WHERE source_app_id=$1`, appID)
+}
+
+// SeePerson records somebody who opened the console, so KnownPeople offers them
+// before they have taken part in anything.
+func (s *Store) SeePerson(ctx context.Context, p Person) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO mc_people (user_id, name, email, seen_at) VALUES ($1, $2, $3, now())
+		ON CONFLICT (user_id) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, seen_at = now()`,
+		p.ID, p.Name, p.Email)
+	return err
 }

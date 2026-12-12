@@ -243,3 +243,14 @@ CREATE TABLE IF NOT EXISTS mc_bundles (
     sbom       text NOT NULL DEFAULT '',
     kept_at    timestamptz NOT NULL DEFAULT now()
 );
+
+-- Everyone who has opened the console, with the name and address the platform
+-- gave the last time. The console may not read the platform's user directory,
+-- so this is how the reviewer picker can offer people before any of them has
+-- raised or decided anything. Written on a viewer lookup, not on every page.
+CREATE TABLE IF NOT EXISTS mc_people (
+    user_id  text PRIMARY KEY,
+    name     text NOT NULL DEFAULT '',
+    email    text NOT NULL DEFAULT '',
+    seen_at  timestamptz NOT NULL DEFAULT now()
+);

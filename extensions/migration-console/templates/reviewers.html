@@ -30,37 +30,46 @@
   <form class="card measure" method="post" action="{{url "/reviewers"}}">
     <div class="cardhead"><h2>Add a reviewer</h2></div>
     <div class="body stack">
-      <div class="row">
-        <div class="field"><label for="st">Kind</label>
-          <select id="st" name="subject_type"><option value="user">A person</option><option value="group">A group</option></select></div>
-        <div class="field"><label for="sid">Id</label>
-          <input id="sid" name="subject_id" required list="knownpeople" autocomplete="off"
-                 placeholder="A user id, or a group id from below">
-          {{/* Suggestions, not a list of everybody. A deploy key of either
-               scope may read the group directory and never the user one, so the
-               only people this console can name are the ones already in its own
-               ledger — whoever has raised, decided or been named on a request
-               here. Anybody else's id still works. */}}
-          <datalist id="knownpeople">
-            {{range $d.People}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
-          </datalist>
-        </div>
-        <div class="field"><label for="sname">Name, for the record</label><input id="sname" name="subject_name"></div>
-      </div>
-      {{if $d.Groups}}
       <div class="field">
-        <label>Groups on this install</label>
-        <div class="tablewrap"><table><tbody>
-          {{range $d.Groups}}<tr><td class="mono xs">{{.ID}}</td><td>{{.Name}}</td>
-            <td class="small muted">Members: {{.Members}}</td></tr>{{end}}
-        </tbody></table></div>
-        <p class="hint">The console can see group names and addresses, but not who is in each group.</p>
+        <label for="who">Group or person</label>
+        <select id="who" name="who">
+          <option value="">Choose…</option>
+          {{if $d.Groups}}
+          <optgroup label="Groups on this install">
+            {{range $d.Groups}}
+            <option value="group:{{.ID}}" {{if index $d.On (printf "group:%s" .ID)}}disabled{{end}}>
+              {{.Name}} · Members: {{.Members}}{{if index $d.On (printf "group:%s" .ID)}} — already a reviewer{{end}}</option>
+            {{end}}
+          </optgroup>
+          {{end}}
+          {{if $d.People}}
+          <optgroup label="People">
+            {{range $d.People}}
+            <option value="user:{{.ID}}" {{if index $d.On (printf "user:%s" .ID)}}disabled{{end}}>
+              {{.Label}}{{if .Email}} · {{.Email}}{{end}}{{if index $d.On (printf "user:%s" .ID)}} — already a reviewer{{end}}</option>
+            {{end}}
+          </optgroup>
+          {{end}}
+        </select>
+        {{/* Groups come from this install's directory, which the console's key
+             may read. People can't: the key may never list users, so the
+             people offered are everyone who has opened this console. */}}
+        <p class="hint">A group adds a whole team. People appear here once they’ve opened this console;
+           ask someone to open it, or add them by id below.</p>
       </div>
-      {{end}}
-      {{if $d.People}}
-      <p class="hint">The id field suggests people who have raised, decided or been named on a request
-         here. Anyone else can be added by their Toft user id.</p>
-      {{end}}
+
+      <details class="more">
+        <summary>Add someone by Toft user id instead</summary>
+        <div class="row">
+          <div class="field"><label for="st">Kind</label>
+            <select id="st" name="subject_type"><option value="user">A person</option><option value="group">A group</option></select></div>
+          <div class="field"><label for="sid">Id</label>
+            <input id="sid" name="subject_id" autocomplete="off" placeholder="A Toft user or group id"></div>
+          <div class="field"><label for="sname">Name, for the record</label><input id="sname" name="subject_name"></div>
+        </div>
+        <p class="hint">Used instead of the list when filled in.</p>
+      </details>
+
       <button class="primary" type="submit">Add</button>
     </div>
   </form>

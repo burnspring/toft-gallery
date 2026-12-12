@@ -327,14 +327,25 @@ func TestTheIdentityFieldsSuggestWithoutConstraining(t *testing.T) {
 		t.Error("the user id is a select, which would refuse anybody this console has not met")
 	}
 
+	// The reviewer form is a real picker — groups from this install's
+	// directory, people who have opened the console — with a typed id still
+	// accepted behind it, so the picker never stops anybody being named.
 	buf.Reset()
 	if err := r.pages["reviewers"].ExecuteTemplate(&buf, "content", View{Title: "rv",
 		Caps: map[string]bool{}, Data: map[string]any{
-			"Roster": nil, "Groups": nil, "People": people}}); err != nil {
+			"Roster": nil, "Groups": []Group{{ID: "g1", Name: "Change board", Members: 3}},
+			"People": people, "On": map[string]bool{"user:u1": true}}}); err != nil {
 		t.Fatalf("the reviewers page does not render: %v", err)
 	}
-	if !strings.Contains(buf.String(), `list="knownpeople"`) || !strings.Contains(buf.String(), "Grace Hopper") {
-		t.Error("adding a reviewer still offers nothing but a blank box for a UUID")
+	got := buf.String()
+	for _, want := range []string{`<select id="who"`, `value="group:g1"`, "Change board", `value="user:u2"`,
+		"Grace Hopper", `name="subject_id"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the reviewer form does not offer %q", want)
+		}
+	}
+	if !strings.Contains(got, "already a reviewer") {
+		t.Error("somebody already on the roster is offered again")
 	}
 }
 

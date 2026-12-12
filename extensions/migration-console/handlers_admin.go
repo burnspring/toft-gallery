@@ -365,8 +365,12 @@ func (c *Console) handleReviewers(w http.ResponseWriter, r *http.Request) {
 	// somebody adding a reviewer is usually reaching for. Offered, never
 	// enforced: the id field still takes anything.
 	people, _ := c.store.KnownPeople(r.Context())
+	on := map[string]bool{}
+	for _, rv := range roster {
+		on[rv.SubjectType+":"+rv.SubjectID] = true
+	}
 	v := c.view(r, "Reviewers", "reviewers", caller, map[string]any{
-		"Roster": roster, "Groups": groups, "People": people})
+		"Roster": roster, "Groups": groups, "People": people, "On": on})
 	c.render.page(w, http.StatusOK, "reviewers", v)
 }
 
@@ -382,9 +386,36 @@ func (c *Console) handleAddReviewer(w http.ResponseWriter, r *http.Request) {
 	}
 	id := trimForm(r, "subject_id")
 	name := trimForm(r, "subject_name")
+	// The picker: "group:<id>" or "user:<id>", named from the same lists the
+	// page offered rather than from anything the form says.
+	if who := trimForm(r, "who"); who != "" && id == "" {
+		k, v, _ := strings.Cut(who, ":")
+		switch k {
+		case "group":
+			kind, id = "group", v
+			if source, _ := c.store.SourceTarget(r.Context()); source != nil {
+				if p, err := c.platformFor(source); err == nil {
+					groups, _ := p.Groups(r.Context())
+					for _, g := range groups {
+						if g.ID == v {
+							name = g.Name
+						}
+					}
+				}
+			}
+		case "user":
+			kind, id = "user", v
+			people, _ := c.store.KnownPeople(r.Context())
+			for _, p := range people {
+				if p.ID == v {
+					name = p.Label()
+				}
+			}
+		}
+	}
 	if id == "" {
 		c.refuse(w, r, caller, http.StatusUnprocessableEntity, "A reviewer needs an id",
-			"Enter a person’s Toft user id, or a group id from the list to add a whole team.")
+			"Choose a group or a person from the list, or enter a Toft user id.")
 		return
 	}
 	if name == "" {
