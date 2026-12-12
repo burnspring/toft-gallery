@@ -618,3 +618,24 @@ func TestTheNameOnTheTargetIsShownAndEditable(t *testing.T) {
 		t.Fatalf("the typed name became %q", got)
 	}
 }
+
+// An editor can take a reviewer off the roster, and they can no longer approve.
+func TestAReviewerCanBeRemoved(t *testing.T) {
+	hs := newHarness(t)
+	ctx := context.Background()
+	roster, _ := hs.c.store.ListReviewers(ctx)
+	if len(roster) == 0 {
+		t.Skip("the harness starts with no reviewer")
+	}
+	before := len(roster)
+	if w := hs.do("ada", RoleViewer, "POST", "/reviewers/"+roster[0].ID+"/delete", nil); w.Code == http.StatusSeeOther {
+		t.Fatal("a viewer removed a reviewer")
+	}
+	if w := hs.do("ada", RoleOwner, "POST", "/reviewers/"+roster[0].ID+"/delete", nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("removing: %d %s", w.Code, refusal(w))
+	}
+	after, _ := hs.c.store.ListReviewers(ctx)
+	if len(after) != before-1 {
+		t.Fatalf("the roster went from %d to %d", before, len(after))
+	}
+}

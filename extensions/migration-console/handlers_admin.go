@@ -443,9 +443,21 @@ func (c *Console) handleRemoveReviewer(w http.ResponseWriter, r *http.Request) {
 	if !c.requireEditor(w, r, caller) {
 		return
 	}
-	_ = c.store.RemoveReviewer(r.Context(), r.PathValue("id"))
-	_ = c.store.WriteEvent(r.Context(), Event{Action: "reviewer.removed",
-		ActorID: caller.ID(), ActorName: caller.Name(), Detail: r.PathValue("id")})
+	ctx := r.Context()
+	id := r.PathValue("id")
+	who := id
+	roster, _ := c.store.ListReviewers(ctx)
+	for _, rv := range roster {
+		if rv.ID == id {
+			who = rv.SubjectName
+		}
+	}
+	if err := c.store.RemoveReviewer(ctx, id); err != nil {
+		c.refuse(w, r, caller, http.StatusInternalServerError, "Couldn’t remove the reviewer", err.Error())
+		return
+	}
+	_ = c.store.WriteEvent(ctx, Event{Action: "reviewer.removed",
+		ActorID: caller.ID(), ActorName: caller.Name(), Detail: who})
 	c.redirect(w, r, "/reviewers")
 }
 
