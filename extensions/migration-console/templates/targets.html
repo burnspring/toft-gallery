@@ -52,7 +52,7 @@
           <label for="kind">Type</label>
           <select id="kind" name="kind">
             <option value="target" {{if $e}}{{if eq $e.Kind "target"}}selected{{end}}{{end}}>A target to deploy to</option>
-            <option value="source" {{if $e}}{{if eq $e.Kind "source"}}selected{{end}}{{end}}>This install (the source)</option>
+            <option value="source" {{if $e}}{{if eq $e.Kind "source"}}selected{{end}}{{else if not $d.Source}}selected{{end}}>This install (the source)</option>
           </select>
         </div>
         <div class="field"><label for="label">Label</label>
@@ -61,13 +61,18 @@
       </div>
       <div class="field"><label for="base">Address</label>
         <input id="base" name="base_url" type="url" required placeholder="https://toft.example.com" value="{{if $e}}{{$e.BaseURL}}{{end}}">
-        <p class="hint">HTTPS only, with no credentials in the URL. Private addresses need their range
-           allowed in Settings.</p></div>
+        <p class="hint">HTTPS, with no credentials in the URL. Private addresses need their range
+           allowed in Settings.{{if $d.OwnAddress}} This install’s own address, <code>{{$d.OwnAddress}}</code>,
+           is always accepted — as the source, or as a target to try the console out on; an app migrated
+           to it gets the target’s label on the end of its name.{{end}}</p></div>
       <div class="field"><label for="key">Deploy key</label>
         <input id="key" name="deploy_key" type="password" placeholder="toftd_…" autocomplete="off">
         <p class="hint">Only its prefix is shown after saving.
            {{if $e}}Leave blank to keep the stored key ({{$e.KeyPrefix}}…), or enter a new one to
            replace it.{{else}}When editing, leave blank to keep the stored key.{{end}}</p></div>
+      <details class="more" {{if $e}}{{if or $e.DefaultOwnerGroupID $e.RequiresTargetID $e.RequiresLockfile $e.FastTrack}}open{{end}}{{end}}>
+      <summary>More options: owning group, staged promotion, fast-track</summary>
+      <div class="stack">
       {{/* A picker once the row exists, a text field before it does — and the
            asymmetry is not an oversight. The groups are on *that* install, so
            asking for them needs its address and its key, which is precisely
@@ -123,6 +128,8 @@
         <p class="hint">Lets a reviewer send the source’s current release to an already-linked app
            without a second review. A reason is required, and the history flags it.</p>
       </div>
+      </div>
+      </details>
       <div class="inline">
         <button class="primary" type="submit">Test and save</button>
         <span class="hint">Nothing is saved on a failed test.</span>
@@ -136,6 +143,7 @@
 <tr id="target-{{.ID}}">
   <td><strong>{{.Label}}</strong>
     {{if eq .Kind "source"}}<div class="xs muted">Read-only source</div>{{end}}
+    {{if .ThisInstall}}<div class="xs muted">This install, for testing</div>{{end}}
     {{if .FastTrack}}<div><span class="chip attention">Fast-track allowed</span></div>{{end}}
     {{if .RequiresTargetID}}<div class="xs muted">Takes releases from {{if .RequiresLabel}}{{.RequiresLabel}}{{else}}another target{{end}}{{if .RequiresLockfile}} · locked dependencies only{{end}}</div>{{end}}</td>
   <td class="mono small">{{.BaseURL}}</td>

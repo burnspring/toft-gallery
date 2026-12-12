@@ -84,7 +84,15 @@ func (r *renderer) funcs() template.FuncMap {
 		// is worth reading. In a list it is the widest column by a factor of
 		// three and it pushes the app's own name into two lines, so a table
 		// takes the reference and the time and leaves the rest.
-		"relref":  func(s string) string { return relField(s, 0) },
+		"relref": func(s string) string { return relField(s, 0) },
+		// setupnav: the pages that sit under Setup's tabs.
+		"setupnav": func(nav string) bool {
+			switch nav {
+			case "health", "targets", "reviewers", "links", "settings":
+				return true
+			}
+			return false
+		},
 		"relwhen": func(s string) string { return relField(s, 1) },
 		// The install's clock, now — so somebody typing a window into a
 		// datetime-local field can see what it will be read as.

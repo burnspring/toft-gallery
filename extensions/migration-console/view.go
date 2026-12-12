@@ -223,7 +223,8 @@ func (c *Console) setupSteps(ctx context.Context, caller Caller, caps map[string
 		{
 			Title: "Add a target, with a deploy-scoped key minted on that install",
 			Body: "An administrator on the target install mints the key; then add it on the " +
-				"Targets page.",
+				"Targets page. To try the console out first, add this same install as a target " +
+				"with a deploy-scoped key minted here.",
 			Done: pushTargets > 0,
 		},
 		{

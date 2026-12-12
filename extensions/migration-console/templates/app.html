@@ -73,33 +73,35 @@
 {{end}}
 
 {{define "appnote"}}
+{{$has := and .Note .Note.Body}}
+{{if or .MayEdit $has}}
 <div class="card" id="appnote">
   <div class="cardhead"><h2>About this app</h2>
     {{if .Note}}<span class="muted xs" style="margin-left:auto">Last edited by {{.Note.UpdatedByName}}, {{ago .Note.UpdatedAt}}</span>{{end}}
   </div>
   <div class="body">
     {{if .MayEdit}}
+    {{if not $has}}<details class="more bare"><summary>Add a note every request for this app shows</summary>{{end}}
     <form hx-post="{{url (printf "/apps/%s/note" .AppID)}}" hx-target="#appnote" hx-swap="outerHTML">
       <textarea name="body" placeholder="What a reviewer should know about this app every time, such as the change reference or on-call contact.">{{if .Note}}{{.Note.Body}}{{end}}</textarea>
       <div class="inline" style="margin-top:8px"><button type="submit">Save</button>
         <span class="hint">Shown on every request for this app.</span></div>
     </form>
-    {{else if .Note}}
-      <div style="white-space:pre-wrap">{{.Note.Body}}</div>
+    {{if not $has}}</details>{{end}}
     {{else}}
-      <p class="muted small">No note.</p>
+      <div style="white-space:pre-wrap">{{.Note.Body}}</div>
     {{end}}
   </div>
 </div>
 {{end}}
+{{end}}
 
 {{define "appattachments"}}
+{{if or .MayEdit .Attachments}}
 <div class="card" id="appattachments">
   <div class="cardhead"><h2>App documents</h2></div>
   <div class="body">
-    {{if not .Attachments}}
-      <p class="muted small">No documents attached to this app.</p>
-    {{else}}
+    {{if .Attachments}}
     <ul class="attachments">
       {{range .Attachments}}
       <li><a class="name" href="{{url (printf "/attachments/%s" .ID)}}">{{.Filename}}</a>
@@ -114,14 +116,18 @@
     </ul>
     {{end}}
     {{if .MayEdit}}
-    <form style="margin-top:12px" hx-post="{{url (printf "/apps/%s/attachments" .AppID)}}"
+    <details class="more {{if not .Attachments}}bare{{end}}" {{if .Attachments}}style="margin-top:12px"{{end}}>
+    <summary>Attach a document every request for this app shows</summary>
+    <form hx-post="{{url (printf "/apps/%s/attachments" .AppID)}}"
           hx-encoding="multipart/form-data" hx-target="#appattachments" hx-swap="outerHTML">
       <div class="field"><label for="af">Attach a document to the app</label>
         <input id="af" type="file" name="file" required>
         <p class="hint">Shown on every request for this app.</p></div>
       <button type="submit">Attach</button>
     </form>
+    </details>
     {{end}}
   </div>
 </div>
+{{end}}
 {{end}}

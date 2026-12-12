@@ -87,6 +87,9 @@ func (c *Console) handleTargets(w http.ResponseWriter, r *http.Request) {
 			data.Chains = append(data.Chains, chainOf(all, t))
 		}
 	}
+	for i := range data.Targets {
+		data.Targets[i].ThisInstall = sameInstall(&data.Targets[i], data.Source)
+	}
 	if id := r.URL.Query().Get("edit"); id != "" {
 		data.Editing, _ = c.store.GetTarget(ctx, id)
 		if data.Editing != nil {
@@ -305,6 +308,10 @@ func (c *Console) handleTestTarget(w http.ResponseWriter, r *http.Request) {
 		if up, _ := c.store.GetTarget(r.Context(), refreshed.RequiresTargetID); up != nil {
 			refreshed.RequiresLabel = up.Label
 		}
+	}
+	if refreshed != nil && refreshed.Kind == TargetKindTarget {
+		src, _ := c.store.SourceTarget(r.Context())
+		refreshed.ThisInstall = sameInstall(refreshed, src)
 	}
 	c.render.fragment(w, "targets", "targetrow", refreshed)
 }
@@ -554,35 +561,4 @@ func (c *Console) handleRunTick(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Setup = c.setupSteps(r.Context(), caller, v.Caps)
 	c.render.page(w, http.StatusOK, "health", v)
-}
-
-// --- The command palette ----------------------------------------------------
-
-func (c *Console) handlePalette(w http.ResponseWriter, r *http.Request) {
-	caller := c.resolveCaller(r)
-	if caller.Viewer == nil {
-		c.render.fragment(w, "queue", "palette-results", nil)
-		return
-	}
-	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	var hits []PaletteHit
-	if q != "" {
-		reqs, _ := c.store.ListRequests(r.Context())
-		for _, rq := range reqs {
-			if _, ok := c.requestAudience(r.Context(), caller, &rq); !ok {
-				continue
-			}
-			hay := strings.ToLower(rq.SourceAppName + " " + rq.SourceAppSlug + " " + rq.RequesterName + " " + rq.ID)
-			if strings.Contains(hay, q) || strconv.FormatInt(rq.Seq, 10) == q {
-				hits = append(hits, PaletteHit{
-					Href:  c.urls.Path("/requests/" + rq.ID),
-					Title: fmt.Sprintf("#%d · %s", rq.Seq, rq.SourceAppName),
-					Sub:   statusLabel(rq.Status) + " · raised by " + rq.RequesterName})
-			}
-			if len(hits) >= 12 {
-				break
-			}
-		}
-	}
-	c.render.fragment(w, "queue", "palette-results", hits)
 }

@@ -298,7 +298,7 @@ func (c *Console) handleApprove(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.RequesterID == caller.ID() {
 		c.refuse(w, r, caller, http.StatusForbidden, "You can’t approve your own request",
-			"Ask another reviewer. If fast-track is allowed for this target, you can send the current release from the Links page instead.")
+			"Ask another reviewer. If fast-track is allowed for this target, you can send the current release from Setup → Links instead.")
 		return
 	}
 	if req.Status != StatusSubmitted {

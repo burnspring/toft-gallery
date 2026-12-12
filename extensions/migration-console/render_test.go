@@ -91,9 +91,10 @@ func TestPagesAndFragmentsRenderWithData(t *testing.T) {
 		{"request", "note", data}, {"request", "destination", data},
 		{"request", "attachments", data}, {"request", "people", data},
 		{"request", "progress", data},
-		{"app", "appnote", AppData{AppID: "a1", TargetLabel: map[string]string{}}},
-		{"app", "appattachments", AppData{AppID: "a1", TargetLabel: map[string]string{}}},
-		{"queue", "palette-results", []PaletteHit{{Href: "/x", Title: "#1 · Orders", Sub: "Awaiting review"}}},
+		// A swap is always rendered for somebody who may edit (handleAppNote,
+		// handleAddAppAttachment); read-only and empty, both blocks are absent.
+		{"app", "appnote", AppData{AppID: "a1", MayEdit: true, TargetLabel: map[string]string{}}},
+		{"app", "appattachments", AppData{AppID: "a1", MayEdit: true, TargetLabel: map[string]string{}}},
 		{"new", "releases", newData},
 		{"targets", "targetrow", &Target{ID: "t1", Label: "Production", Kind: TargetKindTarget}},
 	} {

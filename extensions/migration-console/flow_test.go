@@ -436,3 +436,33 @@ func TestAPromotionIsOwnedByTheTargetsGroup(t *testing.T) {
 		t.Errorf("the app on Prod is not owned by Prod's group: %+v", a)
 	}
 }
+
+// A target may be this same install: the console's read key pulls the release
+// and its deploy key pushes it back under a name of its own, so the app is
+// tried out before a second install exists.
+func TestATargetCanBeThisSameInstall(t *testing.T) {
+	hs := newHarness(t)
+	hs.source.release("orders", "orders", "ada", orders)
+	hs.saveTarget(context.Background(), &Target{ID: "t-self", Kind: TargetKindTarget, Label: "Test",
+		BaseURL: hs.source.srv.URL})
+
+	w := hs.do("ada", RoleViewer, "POST", "/requests/new", url.Values{
+		"app_id": {"orders"}, "deployment_id": {hs.source.deploys["orders"][0].ID},
+		"target_id": {"t-self"}, "reason": {"try it here"}})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("raising: %s", refusal(w))
+	}
+	req := hs.newest()
+	if req.DestinationSlug != "orders-test" {
+		t.Fatalf("a same-install migration defaulted to %q, which collides with the source app", req.DestinationSlug)
+	}
+	hs.approve(req.ID, "grace", url.Values{"owner_group_id": {"g-dev"}})
+	hs.tick()
+	hs.tick()
+	if got := hs.request(req.ID); got.Status != StatusDeployed {
+		t.Fatalf("the same-install migration ended %s: %s", got.Status, got.Failure)
+	}
+	if len(hs.source.received) != 1 || !bytes.Equal(hs.source.received[0], orders) {
+		t.Fatalf("the install did not receive the release back")
+	}
+}

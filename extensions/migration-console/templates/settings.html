@@ -78,6 +78,9 @@
       <p class="hint">All times are shown in this zone, and scheduled times are entered in it. Leave blank for the install’s clock (UTC).</p>
     </div>
 
+    <details class="more">
+    <summary>Advanced: attachment size, private address ranges</summary>
+    <div class="stack">
     <div class="field">
       <label for="amax">Largest attachment (MB)</label>
       <input id="amax" name="attachment_max_mb" type="text" inputmode="numeric"
@@ -93,6 +96,8 @@
       <p class="hint">Target addresses in private, loopback and link-local ranges are refused unless
          listed here. Separate ranges with commas.</p>
     </div>
+    </div>
+    </details>
 
     <button class="primary" type="submit">Save</button>
   </div>

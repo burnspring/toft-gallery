@@ -1,8 +1,8 @@
 {{define "content"}}
 <div class="pagehead">
   <div>
-    <h1>What this install still needs</h1>
-    <p>An extension starts with no access, so the console needs these administrator steps before it works.</p>
+    <h1>Setup</h1>
+    <p>What the console needs before it works. Each step is an ordinary administrator action.</p>
   </div>
 </div>
 
@@ -36,8 +36,9 @@
   </div>
 </div>
 
-<div class="card measure" style="margin-top:16px">
-  <div class="cardhead"><h2>What this app can reach</h2></div>
+<details class="more bare measure" style="margin-top:16px">
+<summary>What this app can reach</summary>
+<div class="card">
   <div class="body small">
     <p>The console holds two kinds of credential. On this install, a <strong>read-scoped</strong>
        deploy key that lists apps and groups, reads deployment history and dependency verdicts, and
@@ -47,4 +48,5 @@
        history records.</p>
   </div>
 </div>
+</details>
 {{end}}

@@ -81,6 +81,9 @@ type Target struct {
 	// RequiresLabel is the required target's label, filled in for display and
 	// never stored.
 	RequiresLabel string
+	// ThisInstall marks a target that is the source install itself — a test
+	// target — for display; never stored.
+	ThisInstall bool
 }
 
 // Gated reports whether a request to this target must be a promotion.
@@ -179,11 +182,6 @@ type Bundle struct {
 	SBOM      string
 	KeptAt    time.Time
 }
-
-// PaletteHit is one line of the command palette's results, named for the same
-// reason ReleaseRow is: the fragment that renders it is executed in a test, and
-// a test can only execute it with the type the handler passes.
-type PaletteHit struct{ Href, Title, Sub string }
 
 // ReleaseRow is one line of the release picker, and it is a named type rather
 // than one declared inside the handler so that a test can execute the fragment

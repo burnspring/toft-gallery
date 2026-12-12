@@ -106,16 +106,23 @@ Then four steps, each an ordinary administrator action:
    **deploy**-scoped key there and gives it to you. No credential moves between
    installs on its own.
 
+**Trying it on one install.** A target may be this same install: add it on
+the Targets page with this install's own address and a **deploy**-scoped key
+minted here, beside the read-scoped source. A migration to it lands as a second
+app named after the target — `orders` to a target labelled *Test* becomes
+`orders-test` — because the source app already holds its own name. Everything
+else behaves as it would between two installs.
+
 There is no schedule to add. Migrations are processed by a job,
 **`process-migrations`**, declared in this app's `toft.toml`: every five minutes
 it starts approved migrations that are due, follows their builds on the target
 and re-tests each target once a day. It arrives with the deploy and runs in a
 process of its own, so this app may sleep between visits like any other.
 Approving a migration to run now starts the job straight away. Its runs and a
-pause until the next deploy are on the app's **Automation** tab, and the Install
+pause until the next deploy are on the app's **Automation** tab, and the Setup
 page has a *Process migrations now* button for the console's owners and
 editors. The one thing that stops it is an administrator switching jobs off on
-the install, and the Install page says so when Toft refuses to start it.
+the install, and the Setup page says so when Toft refuses to start it.
 
 A mail about a migration names the app, the install it came from, the target,
 the release and the request, and links to the app on the target once it exists.
@@ -154,8 +161,12 @@ Toft's model gateway, so they are charged to this app and stop when the
 connection is detached. The conversation is not saved. Without a model
 connection the setting is not shown at all.
 
-The Install page inside the app lists all of this and shows what is still
-outstanding.
+**Setup**, inside the app, lists all of this and shows what is still
+outstanding; its tabs hold Targets, Reviewers, Links and Settings. Everybody
+else sees two things: **Requests**, and the **Assistant** when it is on. The
+forms show what most requests need — app, release, target, reason; approve or
+reject — and fold the rest (the name and visibility on the target, a schedule,
+notes, documents, people) behind one line each.
 
 ## What it does not do
 

@@ -1,0 +1,18 @@
+{{/* The tabs under Setup. Overview is everybody's — it says what is still
+     outstanding. Links is an editor's or a reviewer's, because fast-track is on
+     it; the rest configure the console and are its editors'. */}}
+{{define "_setupnav"}}
+<nav class="filterbar" aria-label="Setup">
+  <a href="{{url "/health"}}" {{if eq .Nav "health"}}aria-current="page"{{end}}>Overview</a>
+  {{if .Caller.Editor}}
+  <a href="{{url "/targets"}}" {{if eq .Nav "targets"}}aria-current="page"{{end}}>Targets</a>
+  <a href="{{url "/reviewers"}}" {{if eq .Nav "reviewers"}}aria-current="page"{{end}}>Reviewers</a>
+  {{end}}
+  {{if or .Caller.Editor .Caller.Reviewer}}
+  <a href="{{url "/links"}}" {{if eq .Nav "links"}}aria-current="page"{{end}}>Links</a>
+  {{end}}
+  {{if .Caller.Editor}}
+  <a href="{{url "/settings"}}" {{if eq .Nav "settings"}}aria-current="page"{{end}}>Settings</a>
+  {{end}}
+</nav>
+{{end}}

@@ -179,12 +179,6 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 }
 /* The control that says the shortcut exists. Small, quiet, and to the right of
  * everything, which is where this product puts it. */
-.topsearch {
-  align-self: center; height: 32px; padding: 0 10px; margin-left: 12px;
-  font-size: 13px; color: var(--muted-foreground); gap: 8px;
-}
-.topsearch kbd { margin-left: 2px; }
-@media (max-width: 760px) { .topsearch { display: none; } }
 
 /* Narrow: the nav takes a row of its own and scrolls sideways, rather than
  * wrapping into a column beside the name and covering it. */
@@ -434,23 +428,6 @@ object.pdf { width: 100%; height: 560px; border: 1px solid var(--border); border
 /* htmx swaps a region; the region says so rather than the page doing it. */
 .htmx-request .swapping { opacity: .55; transition: opacity 120ms linear; }
 
-/* --- Command palette ------------------------------------------------------ */
-
-dialog.palette {
-  border: 1px solid var(--border); border-radius: var(--radius); padding: 0;
-  width: min(560px, 92vw); box-shadow: var(--shadow-pop);
-}
-dialog.palette::backdrop { background: rgb(10 10 10 / 0.32); }
-dialog.palette input { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 14px 16px; font-size: 15px; box-shadow: none; }
-dialog.palette input:focus-visible { outline: none; }
-.palette-results { max-height: 340px; overflow-y: auto; }
-.palette-results a { display: block; padding: 10px 16px; color: var(--foreground); border-bottom: 1px solid var(--border); }
-.palette-results a:last-child { border-bottom: 0; }
-.palette-results a:hover, .palette-results a:focus { background: var(--muted); text-decoration: none; outline: none; }
-
-/* Keyboard-first, never keyboard-only: every shortcut has a control beside it,
- * and this is only the focus affordance for j/k. */
-tr[data-row].kbfocus { background: var(--accent); }
 
 /* The assistant: a transcript and one box. The model's words are text, never
  * markup — html/template escapes them and pre-wrap keeps their line breaks. */
@@ -471,3 +448,15 @@ tr[data-row].kbfocus { background: var(--accent); }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* --- Folded options ------------------------------------------------------- */
+/* What the common case leaves alone sits behind one quiet line, so a form or a
+ * decision shows only what most people fill in. */
+details.more { border-top: 1px solid var(--border); padding-top: 12px; }
+details.more > summary {
+  cursor: pointer; color: var(--muted-foreground); font-size: 13px; font-weight: 500;
+  width: fit-content;
+}
+details.more > summary:hover { color: var(--foreground); }
+details.more[open] > summary { margin-bottom: 12px; }
+details.more.bare { border-top: 0; padding-top: 0; }

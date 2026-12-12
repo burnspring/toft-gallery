@@ -25,7 +25,6 @@ type QueueData struct {
 	Tab      string
 	Rows     []QueueRow
 	Counts   map[string]int
-	Behind   []LinkState
 	CanRaise bool
 }
 
@@ -69,11 +68,6 @@ func (c *Console) handleQueue(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	tab := r.URL.Query().Get("tab")
-	if tab == "" {
-		tab = "mine"
-	}
-
 	counts := map[string]int{}
 	var rows []QueueRow
 	for _, rq := range all {
@@ -98,11 +92,17 @@ func (c *Console) handleQueue(w http.ResponseWriter, r *http.Request) {
 		if row.AwaitingMe {
 			counts["review"]++
 		}
-		if rq.Status == StatusApproved && rq.ScheduledFor != nil {
-			counts["scheduled"]++
-		}
 		counts["all"]++
 		rows = append(rows, row)
+	}
+
+	// A reviewer with something waiting lands on it; everybody else on their own.
+	tab := r.URL.Query().Get("tab")
+	if tab != "mine" && tab != "review" && tab != "all" {
+		tab = "mine"
+		if counts["review"] > 0 {
+			tab = "review"
+		}
 	}
 
 	var shown []QueueRow
@@ -116,27 +116,12 @@ func (c *Console) handleQueue(w http.ResponseWriter, r *http.Request) {
 			if row.AwaitingMe {
 				shown = append(shown, row)
 			}
-		case "scheduled":
-			if row.Status == StatusApproved && row.ScheduledFor != nil {
-				shown = append(shown, row)
-			}
 		default:
 			shown = append(shown, row)
 		}
 	}
 
 	data := QueueData{Tab: tab, Rows: shown, Counts: counts, CanRaise: caller.Viewer != nil}
-	// Links are the roster's and the editors' page (handleLinks), and this tab
-	// is the same list.
-	if tab == "behind" && (caller.Editor || caller.Reviewer) {
-		data.Behind = c.linkStates(ctx, caller)
-		counts["behind"] = 0
-		for _, l := range data.Behind {
-			if l.State == LinkBehind {
-				counts["behind"]++
-			}
-		}
-	}
 	_ = watching
 
 	v := c.view(r, "Requests", "queue", caller, data)

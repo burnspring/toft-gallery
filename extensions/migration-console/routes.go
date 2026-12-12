@@ -15,7 +15,6 @@ func (c *Console) routes() http.Handler {
 
 	// The queue, and what people arrive with.
 	mux.HandleFunc("GET /{$}", c.handleQueue)
-	mux.HandleFunc("GET /palette", c.handlePalette)
 	mux.HandleFunc("GET /health", c.handleHealth)
 
 	// Raising one.

@@ -74,23 +74,19 @@
   </div>
   {{end}}{{end}}
 
-  {{if $d.Reason}}
-  <div class="card"><div class="cardhead"><h2>Reason</h2></div>
-    <div class="body"><div style="white-space:pre-wrap">{{$d.Reason}}</div></div></div>
+  {{/* --- The note and the documents: one card, each half swapped on its own. --- */}}
+  {{if or $d.MayEdit $d.Note $d.Attachments $d.AppAttach}}
+  <div class="card">
+    <div class="cardhead"><h2>Notes and documents</h2></div>
+    {{template "note" $d}}
+    {{template "attachments" $d}}
+  </div>
   {{end}}
 
-  {{template "note" $d}}
-
-  {{/* --- Evidence, in reading order, before the decision. --- */}}
-  {{template "attachments" $d}}
-
+{{if $d.Checks}}
   <div class="card">
     <div class="cardhead"><h2>Checks</h2></div>
     <div class="body">
-      {{if not $d.Checks}}
-        <p class="muted small">No checks recorded. The console doesn’t run a scanner, and checks don’t
-           affect approval.</p>
-      {{else}}
         <table>
           <thead><tr><th>Check</th><th>Tool</th><th>Result</th><th class="drop-md">Summary</th></tr></thead>
           <tbody>{{range $d.Checks}}
@@ -124,9 +120,9 @@
         <p class="hint">The dependency verdict comes from Toft, for this release{{if $d.Upstream}}, on
            {{$d.UpstreamLabel}}{{end}}. Locked dependencies and build parity read the two installs’ own
            SBOMs: parity compares package versions, not files. <em>Not recorded</em> is never a pass.</p>
-      {{end}}
     </div>
   </div>
+{{end}}
 
   {{/* --- The decision, at the bottom. A reviewer who can approve without
          scrolling past the documents is a reviewer the documents were pointless
@@ -172,6 +168,12 @@
           {{end}}
         </div>
         {{end}}
+        <p class="small">Approving sends release <strong class="mono">{{relref $d.SourceReleaseLabel}}</strong>
+           to {{if $d.Target}}<strong>{{$d.Target.Label}}</strong>{{else}}the target{{end}} as
+           <strong class="mono">{{$d.DestinationSlug}}</strong>, now.</p>
+        <details class="more">
+        <summary>Change the name or visibility, schedule it, or add a note</summary>
+        <div class="stack">
         <div class="row">
           <div class="field">
             <label for="dslug">Name on the target</label>
@@ -211,9 +213,13 @@
           <label for="areason">Note on the approval</label>
           <input id="areason" name="reason" placeholder="Optional">
         </div>
+        </div>
+        </details>
         <button class="primary" type="submit">Approve</button>
       </form>
 
+      <details class="more">
+      <summary>Reject…</summary>
       <form method="post" action="{{url (printf "/requests/%s/reject" $d.ID)}}" class="stack"
             onsubmit="return confirm('Reject this request? It can’t be reopened; a new request would have to be raised.')">
         <div class="field">
@@ -223,6 +229,7 @@
         </div>
         <button class="danger" type="submit">Reject</button>
       </form>
+      </details>
     </div>
   </div>
   {{end}}
@@ -330,8 +337,11 @@
     <p><strong class="mono">{{.SourceAppSlug}}</strong> · release <strong>{{.SourceReleaseLabel}}</strong></p>
     <p class="small">Going to {{.Destination}}{{if .DestinationVisibility}}, as
        <strong>{{.DestinationVisibility}}</strong>{{end}}.</p>
+    {{if .Reason}}<div style="white-space:pre-wrap;margin-top:10px">{{.Reason}}</div>{{end}}
     {{if .MayEditDestination}}
-    <form class="row" style="margin-top:10px" hx-post="{{url (printf "/requests/%s/destination" .ID)}}"
+    <details class="more">
+    <summary>Change the name or visibility</summary>
+    <form class="row" hx-post="{{url (printf "/requests/%s/destination" .ID)}}"
           hx-target="#destination" hx-swap="outerHTML">
       <div class="field">
         <label for="ds">Name on the target</label>
@@ -350,6 +360,7 @@
     </form>
     <p class="hint">The requester and approver can change these. Changes carry over to the next
        request for this app and target.</p>
+    </details>
     {{end}}
   </div>
 </div>
@@ -385,7 +396,7 @@
       {{if .DecidedByName}}<div class="muted xs">Approved by {{.DecidedByName}}{{if .DecisionReason}} — {{.DecisionReason}}{{end}}</div>{{end}}
     </div>
   </div></div>
-{{else if eq .Status "submitted"}}
+{{else if and (eq .Status "submitted") (not .MayDecide)}}
   <div class="card"><div class="body waiting">
     <span class="chip attention">Awaiting review</span>
     <div class="small">Any reviewer other than the requester can approve or reject it.</div>
@@ -458,29 +469,28 @@
 {{end}}
 
 {{define "note"}}
-<div class="card" id="note">
-  <div class="cardhead"><h2>Note on this request</h2></div>
-  <div class="body">
-    {{if .MayEdit}}
-    <form hx-post="{{url (printf "/requests/%s/note" .ID)}}" hx-target="#note" hx-swap="outerHTML">
-      <label class="sr" for="n" style="position:absolute;left:-9999px">Note</label>
-      <textarea id="n" name="note" placeholder="Anything the reviewer should read before deciding, or the requester should know afterward.">{{.Note}}</textarea>
-      <div class="inline" style="margin-top:8px"><button type="submit">Save note</button>
-        <span class="hint">The requester, reviewers and anyone added to this request can edit it until it’s decided.</span></div>
-    </form>
-    {{else if .Note}}
-      <div style="white-space:pre-wrap">{{.Note}}</div>
-    {{else}}
-      <p class="muted small">No note.</p>
-    {{end}}
-  </div>
+{{if or .MayEdit .Note}}
+<div class="body" id="note">
+  {{if .MayEdit}}
+  {{if not .Note}}<details class="more bare"><summary>Add a note</summary>{{else}}<h3>Note</h3>{{end}}
+  <form hx-post="{{url (printf "/requests/%s/note" .ID)}}" hx-target="#note" hx-swap="outerHTML">
+    <label class="sr" for="n" style="position:absolute;left:-9999px">Note</label>
+    <textarea id="n" name="note" placeholder="Anything the reviewer should read before deciding, or the requester should know afterward.">{{.Note}}</textarea>
+    <div class="inline" style="margin-top:8px"><button type="submit">Save note</button>
+      <span class="hint">Editable until it’s decided.</span></div>
+  </form>
+  {{if not .Note}}</details>{{end}}
+  {{else if .Note}}
+    <h3>Note</h3>
+    <div style="white-space:pre-wrap">{{.Note}}</div>
+  {{end}}
 </div>
+{{end}}
 {{end}}
 
 {{define "attachments"}}
-<div class="card" id="attachments">
-  <div class="cardhead"><h2>Documents</h2></div>
-  <div class="body">
+{{if or .MayEdit .Attachments .AppAttach}}
+<div class="body" id="attachments" style="border-top:1px solid var(--border)">
     {{if .AppAttach}}
       <h3>App documents</h3>
       <ul class="attachments">
@@ -492,10 +502,8 @@
       <p class="hint">Shown on every request for this app. Manage them on the app’s page.</p>
     {{end}}
 
-    <h3>For this request</h3>
-    {{if not .Attachments}}
-      <p class="muted small">No documents attached.</p>
-    {{else}}
+    {{if .Attachments}}
+    <h3>{{if .AppAttach}}For this request{{else}}Documents{{end}}</h3>
     <ul class="attachments">
       {{range .Attachments}}
       <li>
@@ -520,7 +528,9 @@
     {{end}}
 
     {{if .MayEdit}}
-    <form style="margin-top:14px" hx-post="{{url (printf "/requests/%s/attachments" .ID)}}"
+    <details class="more {{if not .Attachments}}bare{{end}}" {{if .Attachments}}style="margin-top:14px"{{end}}>
+    <summary>Attach a document</summary>
+    <form hx-post="{{url (printf "/requests/%s/attachments" .ID)}}"
           hx-encoding="multipart/form-data" hx-target="#attachments" hx-swap="outerHTML">
       <div class="field">
         <label for="f">Attach a document</label>
@@ -529,12 +539,14 @@
       </div>
       <button type="submit">Attach</button>
     </form>
+    </details>
     {{end}}
-  </div>
 </div>
+{{end}}
 {{end}}
 
 {{define "people"}}
+{{if or .Viewers .MayAddPeople}}
 <div class="card" id="people">
   <div class="cardhead"><h2>People on this request</h2></div>
   <div class="body">
@@ -553,11 +565,11 @@
       </li>
       {{end}}
     </ul>
-    {{else}}
-      <p class="muted small">Nobody else.</p>
     {{end}}
     {{if .MayAddPeople}}
-    <form class="row" style="margin-top:12px" hx-post="{{url (printf "/requests/%s/viewers" .ID)}}"
+    <details class="more bare">
+    <summary>Add someone</summary>
+    <form class="row" hx-post="{{url (printf "/requests/%s/viewers" .ID)}}"
           hx-target="#people" hx-swap="outerHTML">
       <div class="field"><label for="uid">Toft user id</label>
         <input id="uid" name="user_id" required list="knownpeople" autocomplete="off">
@@ -580,7 +592,9 @@
     <p class="hint">People you add can follow this request and raise the next migration request for
        this app.
        {{if $.People}}Pick a suggestion or enter any Toft user id.{{end}}</p>
+    </details>
     {{end}}
   </div>
 </div>
+{{end}}
 {{end}}

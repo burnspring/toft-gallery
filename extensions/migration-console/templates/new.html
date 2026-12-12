@@ -3,8 +3,7 @@
 <div class="pagehead">
   <div>
     <h1>New migration request</h1>
-    <p>A request moves <strong>one release</strong> of an app. If the app is deployed again before
-       the migration runs, the approved release is still the one that ships.</p>
+    <p>Pick an app, the release to send and where it goes. A reviewer approves it, then it’s pushed.</p>
   </div>
 </div>
 
@@ -50,36 +49,19 @@
       <p class="hint">Targets that take releases from {{with index $d.PromoteTargets 0}}{{.RequiresLabel}}{{end}}.</p>
     </div>
 
-    <div class="row">
-      <div class="field">
-        <label for="slug">Name on the target</label>
-        <input id="slug" name="destination_slug" type="text" placeholder="{{$p.DestinationSlug}}" value="{{$d.DestSlug}}">
-        <p class="hint">Leave blank for the name used last time there, or {{$p.DestinationSlug}}.</p>
-      </div>
-      <div class="field">
-        <label for="vis">Visibility on the target</label>
-        <select id="vis" name="destination_visibility">
-          <option value="" {{if eq $d.DestVisibility ""}}selected{{end}}>Leave as it is</option>
-          <option value="private" {{if eq $d.DestVisibility "private"}}selected{{end}}>Private</option>
-          <option value="authenticated" {{if eq $d.DestVisibility "authenticated"}}selected{{end}}>Signed-in viewers</option>
-          <option value="public" {{if eq $d.DestVisibility "public"}}selected{{end}}>Public</option>
-        </select>
-      </div>
-    </div>
-
     <div class="field">
       <label for="reason">Reason</label>
       <textarea id="reason" name="reason" placeholder="The change reference, and what was seen upstream.">{{$d.Reason}}</textarea>
     </div>
 
+    {{if $d.NoteRequired}}
     <div class="field">
-      <label for="note">Note for the reviewer{{if $d.NoteRequired}} <span class="req">Required</span>{{end}}</label>
-      <textarea id="note" name="note" {{if $d.NoteRequired}}required{{end}}>{{$d.Note}}</textarea>
+      <label for="note">Note for the reviewer <span class="req">Required</span></label>
+      <textarea id="note" name="note" required>{{$d.Note}}</textarea>
     </div>
+    {{end}}
 
-    <div class="field">
-      <label class="inline"><input type="checkbox" name="notify" checked style="width:auto"> Email me when it finishes</label>
-    </div>
+    {{template "moreoptions" dict "D" $d "Placeholder" $p.DestinationSlug "Hint" (printf "Leave blank for the name used last time there, or %s." $p.DestinationSlug)}}
 
     <div class="inline">
       <button class="primary" type="submit">Submit for review</button>
@@ -113,7 +95,6 @@
           <option value="{{.ID}}" {{if eq .ID $d.Selected}}selected{{end}}>{{.Name}} ({{.Slug}})</option>
         {{end}}
       </select>
-      <p class="hint">Apps you own and apps you’ve been added to on a request.</p>
     </div>
 
     <div class="field">
@@ -135,7 +116,6 @@
         <option value="">Choose…</option>
         {{range $d.Targets}}<option value="{{.ID}}" {{if eq .ID $d.SelectedTarget}}selected{{end}}>{{.Label}}</option>{{end}}
       </select>
-      <p class="hint">The install this release is deployed to.</p>
       {{if $d.Gated}}
       <ul class="hint">{{range $d.Gated}}
         <li><strong>{{.Label}}</strong>: promote from a deployed {{.RequiresLabel}} request.</li>{{end}}
@@ -143,43 +123,19 @@
       {{end}}
     </div>
 
-    <div class="row">
-      <div class="field">
-        <label for="slug">Name on the target</label>
-        <input id="slug" name="destination_slug" type="text" placeholder="Same as here" value="{{$d.DestSlug}}">
-        <p class="hint">Leave blank to keep the current slug, or the name used last time. The approver
-           can change it.</p>
-      </div>
-      <div class="field">
-        <label for="vis">Visibility on the target</label>
-        <select id="vis" name="destination_visibility">
-          <option value="" {{if eq $d.DestVisibility ""}}selected{{end}}>Leave as it is</option>
-          <option value="private" {{if eq $d.DestVisibility "private"}}selected{{end}}>Private</option>
-          <option value="authenticated" {{if eq $d.DestVisibility "authenticated"}}selected{{end}}>Signed-in viewers</option>
-          <option value="public" {{if eq $d.DestVisibility "public"}}selected{{end}}>Public</option>
-        </select>
-        <p class="hint">The target install’s own settings can still restrict this.</p>
-      </div>
-    </div>
-
     <div class="field">
       <label for="reason">Reason</label>
       <textarea id="reason" name="reason" placeholder="The change reference, what’s in it, and what to watch after it ships.">{{$d.Reason}}</textarea>
     </div>
 
+    {{if $d.NoteRequired}}
     <div class="field">
-      <label for="note">Note for the reviewer{{if $d.NoteRequired}} <span class="req">Required</span>{{end}}</label>
-      <textarea id="note" name="note" {{if $d.NoteRequired}}required{{end}}
-        placeholder="Anything the reviewer should read before deciding. You and the reviewer can edit this until it’s decided.">{{$d.Note}}</textarea>
-      <p class="hint">For this release only. Notes for <em>every</em> request go on the app’s page.</p>
+      <label for="note">Note for the reviewer <span class="req">Required</span></label>
+      <textarea id="note" name="note" required>{{$d.Note}}</textarea>
     </div>
+    {{end}}
 
-    <div class="field">
-      <label class="inline"><input type="checkbox" name="notify" checked style="width:auto"> Email me when it finishes</label>
-      <p class="hint">Works only if an administrator has attached an email connection to this app.</p>
-    </div>
-
-    <p class="hint">You can add documents and people to the request after you submit it.</p>
+    {{template "moreoptions" dict "D" $d "Placeholder" "Same as here" "Hint" "Leave blank to keep the name it has there, or this app’s own name. The approver can change it."}}
 
     <div class="inline">
       <button class="primary" type="submit">Submit for review</button>
@@ -233,4 +189,40 @@
 <p class="hint">Toft records a dependency verdict only for the release serving on the source.
    <em>Not recorded</em> doesn’t mean <em>clean</em>.</p>
 {{end}}
+{{end}}
+
+{{/* What most requests leave alone, folded away. Opened when a "raise it again"
+     link filled any of it in, so nothing arrives hidden. Fields inside a closed
+     <details> are still submitted. */}}
+{{define "moreoptions"}}
+{{$d := .D}}
+<details class="more" {{if or $d.DestSlug $d.DestVisibility (and $d.Note (not $d.NoteRequired))}}open{{end}}>
+  <summary>More options</summary>
+  <div class="stack">
+    <div class="row">
+      <div class="field">
+        <label for="slug">Name on the target</label>
+        <input id="slug" name="destination_slug" type="text" placeholder="{{.Placeholder}}" value="{{$d.DestSlug}}">
+        <p class="hint">{{.Hint}}</p>
+      </div>
+      <div class="field">
+        <label for="vis">Visibility on the target</label>
+        <select id="vis" name="destination_visibility">
+          <option value="" {{if eq $d.DestVisibility ""}}selected{{end}}>Leave as it is</option>
+          <option value="private" {{if eq $d.DestVisibility "private"}}selected{{end}}>Private</option>
+          <option value="authenticated" {{if eq $d.DestVisibility "authenticated"}}selected{{end}}>Signed-in viewers</option>
+          <option value="public" {{if eq $d.DestVisibility "public"}}selected{{end}}>Public</option>
+        </select>
+      </div>
+    </div>
+    {{if not $d.NoteRequired}}
+    <div class="field">
+      <label for="note">Note for the reviewer</label>
+      <textarea id="note" name="note" placeholder="Anything the reviewer should read before deciding. Editable until it’s decided.">{{$d.Note}}</textarea>
+    </div>
+    {{end}}
+    <label class="inline small"><input type="checkbox" name="notify" checked style="width:auto"> Email me when it finishes</label>
+    <p class="hint">Documents can be attached after you submit.</p>
+  </div>
+</details>
 {{end}}
