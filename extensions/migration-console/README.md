@@ -24,6 +24,19 @@ Gallery on the **source** install, then completes a short setup.
   the far side, and whether it is private, signed-in only, or public. The choice
   carries to the next migration of the same pair, and once a request is decided
   neither can be changed on it.
+- **A security scan can come first.** With *Every request needs a security
+  scan before review* on in Setup → Settings, a new request waits for the
+  **scanning team** (Setup → Scanning team: people or groups, like the
+  reviewers). They are emailed, attach the scan reports, and either mark it
+  ready for review — at least one document must be attached, and their summary
+  is shown to the reviewer — or fail the scan with a reason. A failed scan ends
+  the request and emails the requester, and the fix is a newer release. Off by
+  default.
+- **The people a request is waiting on are told.** The scanning team when a
+  request needs a scan, the reviewers when one is ready for review — a person at
+  the address the console last saw for them, a group at the group's own
+  address. Anyone on a roster the console has no address for is noted in the
+  request's history.
 - **Notes and documents in two places.** A standing note and standing documents
   on the app, which every request for it inherits; and a note and documents on
   each request, for that release.
@@ -111,6 +124,8 @@ Then four steps, each an ordinary administrator action:
    **Deploy**-scope key there and gives it to you. No credential moves between
    installs on its own.
 5. **Add a reviewer**, under Setup → Reviewers — or decide you don't need one.
+6. **Add a scanning team**, under Setup → Scanning team, if requests must be
+   scanned before review.
 
 **Review is a setting.** *Requests need a reviewer's approval* is on in Setup →
 Settings until an editor turns it off. Off, a request is approved the moment
@@ -118,7 +133,8 @@ it's submitted, in the requester's name, and sent straight away; the form asks
 the requester for the owning group a reviewer would otherwise have chosen. A
 request that still needs a person — a failing lockfile check to waive, or a
 promotion that can't run yet — waits for a reviewer anyway, and its history
-says why. Turning it off or on is recorded in the history.
+says why. Turning it off or on is recorded in the history. With scanning on,
+review off still waits for the scan; marking it ready approves it.
 
 **Trying it on one install.** A target may be this same install: under
 Setup → Targets choose *This install, as a target* and paste a **Deploy**-scope
@@ -177,7 +193,7 @@ connection is detached. The conversation is not saved. Without a model
 connection the setting is not shown at all.
 
 **Setup**, inside the app, lists all of this and shows what is still
-outstanding; its tabs hold Targets, Reviewers, Links and Settings. Everybody
+outstanding; its tabs hold Targets, Reviewers, Scanning team, Links and Settings. Everybody
 else sees two things: **Requests**, and the **Assistant** when it is on. The
 forms show what most requests need — app, release, target, reason; approve or
 reject — and fold the rest (the name and visibility on the target, a schedule,
@@ -205,7 +221,8 @@ notes, documents, people) behind one line each.
   the key it pushes with cannot add any of them — the target's administrator
   does, once, as with sensitive values. Jobs declared in the
   app's `toft.toml` do arrive, because they are part of the code.
-- It does not run a security scanner. It has a place to record one.
+- It does not run a security scanner. The scanning team runs theirs and
+  attaches the reports.
 - The assistant does not act. It answers and prepares a form; a person submits
   it, and a reviewer decides it, exactly as without it.
 - It does not have a multi-step approval chain. One approval, by one reviewer

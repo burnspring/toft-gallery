@@ -146,10 +146,33 @@ func (s *Store) DeleteTarget(ctx context.Context, id string) error {
 
 // --- Reviewers --------------------------------------------------------------
 
+// The two rosters share one shape and these functions; the table is one of
+// the two constants below, never anything a caller typed.
+const (
+	rosterReviewers = "mc_reviewers"
+	rosterScanners  = "mc_scanners"
+)
+
 func (s *Store) ListReviewers(ctx context.Context) ([]Reviewer, error) {
+	return s.ListRoster(ctx, rosterReviewers)
+}
+
+func (s *Store) AddReviewer(ctx context.Context, r Reviewer) error {
+	return s.AddToRoster(ctx, rosterReviewers, r)
+}
+
+func (s *Store) RemoveReviewer(ctx context.Context, id string) error {
+	return s.RemoveFromRoster(ctx, rosterReviewers, id)
+}
+
+func (s *Store) ListScanners(ctx context.Context) ([]Reviewer, error) {
+	return s.ListRoster(ctx, rosterScanners)
+}
+
+func (s *Store) ListRoster(ctx context.Context, table string) ([]Reviewer, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, subject_type, subject_id, subject_name, added_by_name, added_at
-		FROM mc_reviewers ORDER BY subject_type, subject_name`)
+		FROM `+table+` ORDER BY subject_type, subject_name`)
 	if err != nil {
 		return nil, err
 	}
@@ -166,16 +189,16 @@ func (s *Store) ListReviewers(ctx context.Context) ([]Reviewer, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) AddReviewer(ctx context.Context, r Reviewer) error {
+func (s *Store) AddToRoster(ctx context.Context, table string, r Reviewer) error {
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO mc_reviewers (id, subject_type, subject_id, subject_name, added_by_name)
+		INSERT INTO `+table+` (id, subject_type, subject_id, subject_name, added_by_name)
 		VALUES ($1,$2,$3,$4,$5) ON CONFLICT (subject_type, subject_id) DO NOTHING`,
 		r.ID, r.SubjectType, r.SubjectID, r.SubjectName, r.AddedByName)
 	return err
 }
 
-func (s *Store) RemoveReviewer(ctx context.Context, id string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM mc_reviewers WHERE id=$1`, id)
+func (s *Store) RemoveFromRoster(ctx context.Context, table string, id string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM `+table+` WHERE id=$1`, id)
 	return err
 }
 
@@ -259,7 +282,8 @@ const requestCols = `id, seq, status, target_id, source_app_id, source_app_slug,
 	reason, note, destination_slug, destination_visibility, owner_group_id, owner_group_name,
 	target_app_id, notify_requester, scheduled_for, via, decided_by_id, decided_by_name,
 	decided_at, decision_reason, drift_note, bundle_sha256, bundle_bytes, target_deployment_id,
-	failure, COALESCE(promoted_from, ''), created_at, updated_at, destination_name, env_names`
+	failure, COALESCE(promoted_from, ''), created_at, updated_at, destination_name, env_names,
+	scanned_by_id, scanned_by_name, scanned_at, scan_summary`
 
 func scanRequest(row pgx.Row) (*Request, error) {
 	var r Request
@@ -269,7 +293,8 @@ func scanRequest(row pgx.Row) (*Request, error) {
 		&r.DestinationVisibility, &r.OwnerGroupID, &r.OwnerGroupName, &r.TargetAppID,
 		&r.NotifyRequester, &r.ScheduledFor, &r.Via, &r.DecidedByID, &r.DecidedByName,
 		&r.DecidedAt, &r.DecisionReason, &r.DriftNote, &r.BundleSHA256, &r.BundleBytes,
-		&r.TargetDeploymentID, &r.Failure, &r.PromotedFrom, &r.CreatedAt, &r.UpdatedAt, &r.DestinationName, &r.EnvNames)
+		&r.TargetDeploymentID, &r.Failure, &r.PromotedFrom, &r.CreatedAt, &r.UpdatedAt, &r.DestinationName, &r.EnvNames,
+		&r.ScannedByID, &r.ScannedByName, &r.ScannedAt, &r.ScanSummary)
 	if err != nil {
 		return nil, err
 	}

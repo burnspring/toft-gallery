@@ -334,7 +334,7 @@ func TestTheIdentityFieldsSuggestWithoutConstraining(t *testing.T) {
 	if err := r.pages["reviewers"].ExecuteTemplate(&buf, "content", View{Title: "rv",
 		Caps: map[string]bool{}, Data: map[string]any{
 			"Roster": nil, "Groups": []Group{{ID: "g1", Name: "Change board", Members: 3}},
-			"People": people, "On": map[string]bool{"user:u1": true}}}); err != nil {
+			"People": people, "On": map[string]bool{"user:u1": true}, "Kind": reviewerRoster}}); err != nil {
 		t.Fatalf("the reviewers page does not render: %v", err)
 	}
 	got := buf.String()
@@ -344,7 +344,7 @@ func TestTheIdentityFieldsSuggestWithoutConstraining(t *testing.T) {
 			t.Errorf("the reviewer form does not offer %q", want)
 		}
 	}
-	if !strings.Contains(got, "already a reviewer") {
+	if !strings.Contains(got, "already added") {
 		t.Error("somebody already on the roster is offered again")
 	}
 }

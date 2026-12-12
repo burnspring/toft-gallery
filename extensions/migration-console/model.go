@@ -8,10 +8,15 @@ import (
 
 // The request's states, and rejection is terminal.
 //
-//	draft → submitted → approved → deploying → deployed
-//	                  ↘ rejected     ↑    ↘      ↘ failed
-//	        withdrawn (submitter,    │    cancelled (before the push starts)
-//	        before a decision)       └── scheduled_for, held by the tick
+//	draft → [scanning →] submitted → approved → deploying → deployed
+//	            ↘ scan_failed       ↘ rejected     ↑    ↘      ↘ failed
+//	        withdrawn (submitter,                  │    cancelled (before the push starts)
+//	        before a decision)                     └── scheduled_for, held by the tick
+//
+// Scanning is there only while Settings asks every request to be scanned: the
+// scanning team attaches its reports and marks it ready (→ submitted, the
+// reviewers are told) or fails it (→ scan_failed, terminal — the release is
+// pinned, so a fix is a newer release and a new request).
 //
 // A rejected request is not reopened; a new one is raised. Reopening would let
 // the serving release move under a decision somebody already made, and the
@@ -34,12 +39,15 @@ const (
 	StatusWithdrawn = "withdrawn"
 	StatusCancelled = "cancelled"
 	StatusFailed    = "failed"
+	// StatusScanning waits for the scanning team; StatusScanFailed is their no.
+	StatusScanning   = "scanning"
+	StatusScanFailed = "scan_failed"
 )
 
 // Terminal reports whether anything can still move this request.
 func Terminal(status string) bool {
 	switch status {
-	case StatusDeployed, StatusRejected, StatusWithdrawn, StatusCancelled, StatusFailed:
+	case StatusDeployed, StatusRejected, StatusWithdrawn, StatusCancelled, StatusFailed, StatusScanFailed:
 		return true
 	}
 	return false
@@ -177,8 +185,14 @@ type Request struct {
 	// PromotedFrom is the upstream request this one promotes: same app, same
 	// release, same bytes, copied from that row and never from a form.
 	PromotedFrom string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// The scan: who marked it ready or failed it, when, and their summary or
+	// reason. Empty on a request that was never scanned.
+	ScannedByID   string
+	ScannedByName string
+	ScannedAt     *time.Time
+	ScanSummary   string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // Bundle is a zip the console kept because another target requires the one it

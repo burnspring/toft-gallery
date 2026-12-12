@@ -856,7 +856,7 @@ func TestADeployedRequestOffersANewerRelease(t *testing.T) {
 	}
 	hs.source.release("orders", "orders", "ada", []byte("PK release two"))
 	got := picker()
-	if strings.Contains(got, "Nothing newer yet") || !strings.Contains(got, "Already sent") {
+	if strings.Contains(got, "Nothing newer yet") || !strings.Contains(got, "Earlier request") {
 		t.Fatalf("a newer release is on the list but the picker doesn't tell them apart: %s", got)
 	}
 	newest := hs.source.deploys["orders"][0].ID

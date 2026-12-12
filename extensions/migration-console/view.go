@@ -162,6 +162,7 @@ func (c *Console) setupSteps(ctx context.Context, caller Caller, caps map[string
 	source, _ := c.store.SourceTarget(ctx)
 	targets, _ := c.store.ListTargets(ctx)
 	reviewers, _ := c.store.ListReviewers(ctx)
+	scanners, _ := c.store.ListScanners(ctx)
 
 	// Whether anybody but an administrator can reach this app at all.
 	//
@@ -235,11 +236,19 @@ func (c *Console) setupSteps(ctx context.Context, caller Caller, caps map[string
 			Done:     len(reviewers) > 0,
 			Optional: c.reviewOff(ctx),
 		},
+		{
+			Title: "Add a scanning team",
+			Body: "With “Every request needs a security scan” on in Setup → Settings, requests wait for " +
+				"the scanning team to attach scan reports and mark them ready. Add them under Setup → " +
+				"Scanning team. Not needed while scanning is off.",
+			Done:     len(scanners) > 0,
+			Optional: !c.scanRequired(ctx),
+		},
 		reach,
 		schedule,
 		{
 			Title:    "Attach an email connection",
-			Body:     "Lets the console email requesters when a migration finishes, and an administrators’ group when something fails.",
+			Body:     "Lets the console email the scanning team and reviewers when a request is waiting on them, requesters when a migration finishes, and an administrators’ group when something fails.",
 			Done:     caps["email"],
 			Optional: true,
 		},

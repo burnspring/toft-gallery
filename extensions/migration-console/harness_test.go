@@ -382,10 +382,13 @@ func newHarness(t *testing.T) *harness {
 		_, _ = io.WriteString(w, `{"capabilities":["email"]}`)
 	})
 	home.HandleFunc("POST /api/v1/app/notify/email", func(w http.ResponseWriter, r *http.Request) {
-		var m struct{ Subject, Text string }
+		var m struct {
+			Subject, Text string
+			To            []string
+		}
 		_ = json.NewDecoder(r.Body).Decode(&m)
 		hs.mailMu.Lock()
-		hs.mails = append(hs.mails, m.Subject+"\n"+m.Text)
+		hs.mails = append(hs.mails, m.Subject+"\n"+m.Text+"\nTo: "+strings.Join(m.To, ", "))
 		hs.mailMu.Unlock()
 		w.WriteHeader(http.StatusAccepted)
 	})
@@ -435,6 +438,9 @@ func newHarness(t *testing.T) *harness {
 		ticks:   newTTLCache[*tickRun](viewerTTL),
 	}
 	hs.c, hs.h = c, c.routes()
+	// A mail sent from a handler is a goroutine; it finishes before the
+	// servers and the pool it writes to are torn down.
+	t.Cleanup(c.sends.Wait)
 	hs.source = newFakeInstall(t, "dev")
 	hs.stage = newFakeInstall(t, "stage")
 	hs.prod = newFakeInstall(t, "prod")

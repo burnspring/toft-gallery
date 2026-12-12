@@ -68,6 +68,8 @@ type RequestData struct {
 	// MayResolveChecks is a reviewer who did not raise this request: who may
 	// waive a lockfile check or acknowledge a parity difference.
 	MayResolveChecks bool
+	// MayScan is somebody on the scanning team, on a request awaiting its scan.
+	MayScan bool
 	// Newer is, on a deployed request, where a newer release of the same app
 	// starts: this request's target, or for a promotion the target its chain
 	// began at, because a newer release reaches a gated target only by being
@@ -94,13 +96,13 @@ type PromotionOffer struct {
 
 // requestAudience answers who may open this request at all.
 //
-// The submitter, the people they added, every reviewer, and the console's
-// editors. Anyone else gets the same 404 the platform gives for an object they
+// The submitter, the people they added, every reviewer, the scanning team,
+// and the console's editors. Anyone else gets the same 404 the platform gives for an object they
 // may not see — a request names an app, a release and a person, and "you may
 // not see this" is itself a disclosure on a change board.
 func (c *Console) requestAudience(ctx context.Context, caller Caller, req *Request) (viewers []RequestViewer, mayOpen bool) {
 	viewers, _ = c.store.ListRequestViewers(ctx, req.ID)
-	if caller.Editor || caller.Reviewer || req.RequesterID == caller.ID() {
+	if caller.Editor || caller.Reviewer || caller.Scanner || req.RequesterID == caller.ID() {
 		return viewers, true
 	}
 	for _, v := range viewers {
@@ -157,17 +159,21 @@ func (c *Console) handleRequest(w http.ResponseWriter, r *http.Request) {
 	// **A reviewer may not approve their own request.** One comparison, and it
 	// is the feature.
 	data.MayDecide = caller.Reviewer && req.Status == StatusSubmitted && req.RequesterID != caller.ID()
-	data.MayWithdraw = req.RequesterID == caller.ID() && req.Status == StatusSubmitted
+	data.MayWithdraw = req.RequesterID == caller.ID() && undecided(req.Status)
+	// The scanning team's two buttons, while the request waits for its scan.
+	data.MayScan = caller.Scanner && req.Status == StatusScanning
 	// The note, the destination slug and the attachments stay editable for both
 	// sides while the request can still move. Requester *and* approver, because
 	// the thing a change board most often needs is for the approver to correct
 	// the paperwork rather than reject and make somebody start again.
 	data.MayEdit = !Terminal(req.Status) &&
-		(req.RequesterID == caller.ID() || caller.Reviewer || caller.Editor || isViewer(viewers, caller.ID()))
+		(req.RequesterID == caller.ID() || caller.Reviewer || caller.Scanner || caller.Editor || isViewer(viewers, caller.ID()))
 	// The destination is narrower: once a reviewer has decided, the name and
 	// the audience are what they approved, and changing either would ship
 	// something nobody reviewed.
-	data.MayEditDestination = data.MayEdit && req.Status == StatusSubmitted
+	// The scanning team reads and attaches; where the app lands is not theirs.
+	data.MayEditDestination = data.MayEdit && undecided(req.Status) &&
+		(req.RequesterID == caller.ID() || caller.Reviewer || caller.Editor || isViewer(viewers, caller.ID()))
 	data.MayAddPeople = !Terminal(req.Status) && (req.RequesterID == caller.ID() || caller.Editor)
 	// **Cancelling is a different act from withdrawing, and a different one
 	// from dropping a schedule.** It undoes a decision somebody recorded, so it
@@ -199,6 +205,8 @@ func (c *Console) handleRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Status == StatusDeployed {
 		data.Promotions = c.promotionOffers(ctx, caller, req, data.Target)
+	}
+	if req.Status == StatusDeployed || req.Status == StatusScanFailed {
 		data.Newer = c.newerOffer(ctx, caller, req)
 	}
 
@@ -281,6 +289,118 @@ func (c *Console) newerStart(ctx context.Context, req *Request) (*Target, bool) 
 		return nil, false
 	}
 	return t, root != req
+}
+
+// undecided is a request nobody has said yes or no to: awaiting its scan or
+// awaiting review. The requester may still withdraw it and edit where it lands.
+func undecided(status string) bool {
+	return status == StatusSubmitted || status == StatusScanning
+}
+
+// handleScanReady is the scanning team's yes: the reports are attached, and
+// the request moves on to review — or, with review off, is approved.
+//
+// At least one document must be on the request, because "attach the scan
+// reports" is the whole of what was asked; a ready with nothing attached is a
+// reviewer approving on somebody's word. Any document counts, whoever added
+// it: the scanner may be confirming a report the requester already attached.
+func (c *Console) handleScanReady(w http.ResponseWriter, r *http.Request) {
+	caller := c.resolveCaller(r)
+	req, _, ok := c.loadRequest(w, r, caller)
+	if !ok {
+		return
+	}
+	if !caller.Scanner || req.Status != StatusScanning {
+		c.refuse(w, r, caller, http.StatusForbidden, "You can’t mark this scan ready",
+			"Only the scanning team can, while the request is awaiting its scan.")
+		return
+	}
+	ctx := r.Context()
+	if atts, _ := c.store.RequestAttachments(ctx, req.ID); len(atts) == 0 {
+		c.refuse(w, r, caller, http.StatusUnprocessableEntity, "Attach the scan reports first",
+			"Add the scan reports under Notes and documents on this request, then mark it ready for review.")
+		return
+	}
+	_ = r.ParseForm()
+	summary := trimForm(r, "summary")
+	detail := "scan reports attached; ready for review"
+	if summary != "" {
+		detail += ": " + summary
+	}
+	now := time.Now().UTC()
+	moved, err := c.store.SetStatusIf(ctx, req.ID, StatusScanning, StatusSubmitted, Event{
+		Action: "scan.passed", ActorID: caller.ID(), ActorName: caller.Name(),
+		RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID,
+		Detail: detail}, map[string]any{
+		"scanned_by_id": caller.ID(), "scanned_by_name": caller.Name(),
+		"scanned_at": now, "scan_summary": summary})
+	if err != nil {
+		c.refuse(w, r, caller, http.StatusInternalServerError, "Couldn’t save the scan", err.Error())
+		return
+	}
+	if !moved {
+		c.refuse(w, r, caller, http.StatusConflict, "This request has moved on",
+			"It was withdrawn, or somebody else on the scanning team marked it, while you were looking.")
+		return
+	}
+	req.Status, req.ScannedByID, req.ScannedByName, req.ScannedAt, req.ScanSummary =
+		StatusSubmitted, caller.ID(), caller.Name(), &now, summary
+	if target, _ := c.store.GetTarget(ctx, req.TargetID); target != nil {
+		c.readyForReview(r, req, target, req.OwnerGroupID)
+	}
+	c.redirect(w, r, "/requests/"+req.ID)
+}
+
+// handleScanFail is the scanning team's no. It ends the request: the release
+// is pinned, so what fixes it is a newer release and a new request, which the
+// page and the mail both offer.
+func (c *Console) handleScanFail(w http.ResponseWriter, r *http.Request) {
+	caller := c.resolveCaller(r)
+	req, _, ok := c.loadRequest(w, r, caller)
+	if !ok {
+		return
+	}
+	if !caller.Scanner || req.Status != StatusScanning {
+		c.refuse(w, r, caller, http.StatusForbidden, "You can’t fail this scan",
+			"Only the scanning team can, while the request is awaiting its scan.")
+		return
+	}
+	_ = r.ParseForm()
+	reason := trimForm(r, "reason")
+	if reason == "" {
+		c.refuse(w, r, caller, http.StatusUnprocessableEntity, "A failed scan needs a reason",
+			"Say what the scan found, so the requester knows what to fix.")
+		return
+	}
+	ctx := r.Context()
+	now := time.Now().UTC()
+	moved, err := c.store.SetStatusIf(ctx, req.ID, StatusScanning, StatusScanFailed, Event{
+		Action: "scan.failed", ActorID: caller.ID(), ActorName: caller.Name(),
+		RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID,
+		Detail: reason}, map[string]any{
+		"scanned_by_id": caller.ID(), "scanned_by_name": caller.Name(),
+		"scanned_at": now, "scan_summary": reason})
+	if err != nil {
+		c.refuse(w, r, caller, http.StatusInternalServerError, "Couldn’t save the scan", err.Error())
+		return
+	}
+	if !moved {
+		c.refuse(w, r, caller, http.StatusConflict, "This request has moved on",
+			"It was withdrawn, or somebody else on the scanning team marked it, while you were looking.")
+		return
+	}
+	targetName := req.TargetID
+	if t, _ := c.store.GetTarget(ctx, req.TargetID); t != nil {
+		targetName = t.Label
+	}
+	// Told whether or not they ticked "Email me when it finishes": that box is
+	// about the push, and this is the request stopping before it.
+	if req.RequesterEmail != "" {
+		c.deliver(ctx, req, []string{req.RequesterEmail}, "Your migration failed its security scan",
+			fmt.Sprintf("%s failed the security scan of the request to move %s to %s.\n\nWhat the scan found: %s\n\nThe reports are on the request. Fix it in a newer release, then use “Migrate a newer release” on the request to raise a new one.",
+				caller.Name(), req.SourceAppName, targetName, reason), "requester")
+	}
+	c.redirect(w, r, "/requests/"+req.ID)
 }
 
 func isViewer(vs []RequestViewer, id string) bool {
@@ -518,10 +638,10 @@ func (c *Console) reviewOff(ctx context.Context) bool {
 // the requester's name and saying so. Anything that still needs a person — a
 // waiver, a promotion that can't run yet, a group nobody chose — leaves the
 // request awaiting review, and the history says why.
-func (c *Console) approveUnreviewed(r *http.Request, req *Request, target *Target, group string) {
+func (c *Console) approveUnreviewed(r *http.Request, req *Request, target *Target, group string) bool {
 	ctx := r.Context()
 	if !c.reviewOff(ctx) {
-		return
+		return false
 	}
 	wait := func(why string) {
 		_ = c.store.WriteEvent(ctx, Event{Action: "review.needed",
@@ -530,7 +650,7 @@ func (c *Console) approveUnreviewed(r *http.Request, req *Request, target *Targe
 	}
 	if title, why := c.notReady(ctx, req, target); title != "" {
 		wait(why)
-		return
+		return false
 	}
 	fields := map[string]any{
 		"decided_by_id":   req.RequesterID,
@@ -542,7 +662,7 @@ func (c *Console) approveUnreviewed(r *http.Request, req *Request, target *Targe
 		chosen, _, title, why := c.ownerGroup(ctx, target, group)
 		if chosen == nil {
 			wait(title + ". " + why)
-			return
+			return false
 		}
 		fields["owner_group_id"] = chosen.ID
 		fields["owner_group_name"] = chosen.Name
@@ -553,11 +673,12 @@ func (c *Console) approveUnreviewed(r *http.Request, req *Request, target *Targe
 		Detail: "approved without review: review is off in Settings"}, fields)
 	if err != nil {
 		log.Printf("approving %s without review: %v", req.ID, err)
-		return
+		return false
 	}
 	if moved {
 		c.tickSoon(r)
 	}
+	return moved
 }
 
 // handleWaiveCheck moves a failing lockfile check to waived, and
@@ -696,13 +817,13 @@ func (c *Console) handleWithdraw(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if req.RequesterID != caller.ID() || req.Status != StatusSubmitted {
+	if req.RequesterID != caller.ID() || !undecided(req.Status) {
 		c.refuse(w, r, caller, http.StatusForbidden, "You can’t withdraw this request",
 			"Only the person who raised a request can withdraw it, and only before it’s decided.")
 		return
 	}
 	// Conditional for the reason approval is: a decision that landed first stands.
-	_, _ = c.store.SetStatusIf(r.Context(), req.ID, StatusSubmitted, StatusWithdrawn, Event{
+	_, _ = c.store.SetStatusIf(r.Context(), req.ID, req.Status, StatusWithdrawn, Event{
 		Action: "request.withdrawn", ActorID: caller.ID(), ActorName: caller.Name(),
 		RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID}, nil)
 	c.redirect(w, r, "/requests/"+req.ID)
@@ -858,7 +979,7 @@ func (c *Console) handleDestination(w http.ResponseWriter, r *http.Request) {
 	}
 	// Fixed once decided: the approver chose a name and an audience, and a
 	// change after that would ship something nobody reviewed.
-	if req.Status != StatusSubmitted {
+	if !undecided(req.Status) {
 		http.Error(w, "The destination can’t be changed after the request is decided.", http.StatusConflict)
 		return
 	}

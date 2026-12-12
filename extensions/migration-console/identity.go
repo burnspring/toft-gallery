@@ -242,6 +242,9 @@ type Caller struct {
 	// that could not refuse an administrator in its own domain would have no
 	// domain, so `is_admin` grants nothing here.
 	Reviewer bool
+	// Scanner is on the scanning team, the second roster: may attach reports to
+	// a request awaiting its scan and mark it ready or failed.
+	Scanner bool
 	// Submitter may raise a request. Every signed-in person past the gateway.
 	Submitter bool
 }
@@ -312,16 +315,21 @@ func (a *Console) resolveCaller(r *http.Request) Caller {
 	}
 	c.Viewer = v
 	c.Reviewer = a.isReviewer(r.Context(), c)
+	c.Scanner = a.onRoster(r.Context(), c, rosterScanners)
 	return c
 }
 
 // isReviewer reads the roster. A row names a Toft user id, or a group id so
 // that a team is one row.
 func (a *Console) isReviewer(ctx context.Context, c Caller) bool {
+	return a.onRoster(ctx, c, rosterReviewers)
+}
+
+func (a *Console) onRoster(ctx context.Context, c Caller, table string) bool {
 	if c.Viewer == nil {
 		return false
 	}
-	roster, err := a.store.ListReviewers(ctx)
+	roster, err := a.store.ListRoster(ctx, table)
 	if err != nil {
 		return false
 	}

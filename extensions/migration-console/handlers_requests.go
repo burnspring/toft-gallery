@@ -19,6 +19,8 @@ type QueueRow struct {
 	TargetLabel string
 	Mine        bool
 	AwaitingMe  bool
+	// ToScan is a request awaiting its scan, shown to the scanning team.
+	ToScan bool
 }
 
 type QueueData struct {
@@ -79,11 +81,12 @@ func (c *Console) handleQueue(w http.ResponseWriter, r *http.Request) {
 			// reason they were named.
 			Mine:       rq.RequesterID == caller.ID() || viewerOf[rq.ID],
 			AwaitingMe: caller.Reviewer && rq.Status == StatusSubmitted && rq.RequesterID != caller.ID(),
+			ToScan:     caller.Scanner && rq.Status == StatusScanning,
 		}
 		// The queue shows a person what the request page would let them open
 		// (requestAudience): the roster and the console's editors see every
 		// request, everybody else the ones they raised or were named on.
-		if !(caller.Editor || caller.Reviewer) && !row.Mine {
+		if !(caller.Editor || caller.Reviewer || caller.Scanner) && !row.Mine {
 			continue
 		}
 		if row.Mine {
@@ -92,14 +95,20 @@ func (c *Console) handleQueue(w http.ResponseWriter, r *http.Request) {
 		if row.AwaitingMe {
 			counts["review"]++
 		}
+		if row.ToScan {
+			counts["scan"]++
+		}
 		counts["all"]++
 		rows = append(rows, row)
 	}
 
 	// A reviewer with something waiting lands on it; everybody else on their own.
 	tab := r.URL.Query().Get("tab")
-	if tab != "mine" && tab != "review" && tab != "all" {
+	if tab != "mine" && tab != "review" && tab != "scan" && tab != "all" {
 		tab = "mine"
+		if counts["scan"] > 0 {
+			tab = "scan"
+		}
 		if counts["review"] > 0 {
 			tab = "review"
 		}
@@ -114,6 +123,10 @@ func (c *Console) handleQueue(w http.ResponseWriter, r *http.Request) {
 			}
 		case "review":
 			if row.AwaitingMe {
+				shown = append(shown, row)
+			}
+		case "scan":
+			if row.ToScan {
 				shown = append(shown, row)
 			}
 		default:
@@ -175,6 +188,8 @@ type NewRequestData struct {
 	Sent string
 	// ReviewOff is the Settings switch: a request is approved as it is raised.
 	ReviewOff bool
+	// ScanOn is the other one: a request waits for the scanning team first.
+	ScanOn bool
 
 	// Gated is every target a request cannot name directly, each with the
 	// label of the target it takes releases from. Listed, never offered.
@@ -258,6 +273,7 @@ func (c *Console) handleNewRequestForm(w http.ResponseWriter, r *http.Request) {
 		Next:               q.Get("next"),
 		Sent:               q.Get("sent"),
 		ReviewOff:          c.reviewOff(r.Context()),
+		ScanOn:             c.scanRequired(r.Context()),
 	}
 	// Every one of those is a *suggestion in a form field*, and none of them is
 	// trusted: the app is re-checked against what this person may raise for,
@@ -538,7 +554,7 @@ func (c *Console) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 
 	req := &Request{
 		ID:                    newID(),
-		Status:                StatusSubmitted,
+		Status:                c.firstStatus(ctx),
 		TargetID:              targetID,
 		SourceAppID:           app.ID,
 		SourceAppSlug:         app.Slug,
@@ -560,6 +576,7 @@ func (c *Console) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	if link != nil {
 		req.TargetAppID = link.TargetAppID
 	}
+	c.holdOwnerGroup(ctx, req, target, trimForm(r, "owner_group_id"))
 	if err := c.store.InsertRequest(ctx, req); err != nil {
 		c.refuse(w, r, caller, http.StatusInternalServerError, "Couldn’t save the request", err.Error())
 		return
@@ -575,7 +592,7 @@ func (c *Console) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	// producer today, and it is worth more than a panel of placeholders.
 	c.recordDependencyCheck(ctx, sp, req)
 
-	c.approveUnreviewed(r, req, target, trimForm(r, "owner_group_id"))
+	c.afterRaise(r, req, target, trimForm(r, "owner_group_id"))
 	c.redirect(w, r, "/requests/"+req.ID)
 }
 
@@ -715,7 +732,7 @@ func (c *Console) createPromotion(w http.ResponseWriter, r *http.Request, caller
 
 	req := &Request{
 		ID:                    newID(),
-		Status:                StatusSubmitted,
+		Status:                c.firstStatus(ctx),
 		TargetID:              target.ID,
 		SourceAppID:           upstream.SourceAppID,
 		SourceAppSlug:         upstream.SourceAppSlug,
@@ -738,6 +755,7 @@ func (c *Console) createPromotion(w http.ResponseWriter, r *http.Request, caller
 	if link != nil {
 		req.TargetAppID = link.TargetAppID
 	}
+	c.holdOwnerGroup(ctx, req, target, trimForm(r, "owner_group_id"))
 	if err := c.store.InsertRequest(ctx, req); err != nil {
 		c.refuse(w, r, caller, http.StatusInternalServerError, "Couldn’t save the request", err.Error())
 		return
@@ -748,8 +766,71 @@ func (c *Console) createPromotion(w http.ResponseWriter, r *http.Request, caller
 		Detail: fmt.Sprintf("%s, promoted from request #%d on %s → %s, release %s, as %s",
 			req.SourceAppName, upstream.Seq, target.RequiresLabel, target.Label, req.SourceReleaseLabel, destSlug)})
 	c.recordPromotionChecks(ctx, req, upstream, target)
-	c.approveUnreviewed(r, req, target, trimForm(r, "owner_group_id"))
+	c.afterRaise(r, req, target, trimForm(r, "owner_group_id"))
 	c.redirect(w, r, "/requests/"+req.ID)
+}
+
+// firstStatus is where a new request starts: awaiting its scan when Settings
+// asks for one, else awaiting review.
+func (c *Console) firstStatus(ctx context.Context) string {
+	if c.scanRequired(ctx) {
+		return StatusScanning
+	}
+	return StatusSubmitted
+}
+
+func (c *Console) scanRequired(ctx context.Context) bool {
+	settings, _ := c.store.Settings(ctx)
+	return settings[SettingScanRequired] == "true"
+}
+
+// holdOwnerGroup keeps the owning group the form asked for when nobody will
+// be there to choose one later: review off and a scan to wait for, so the
+// approval that follows the scan is nobody's. It is re-checked against the
+// target's directory then, as it would have been now.
+func (c *Console) holdOwnerGroup(ctx context.Context, req *Request, target *Target, group string) {
+	if req.Status == StatusScanning && group != "" && target.DefaultOwnerGroupID == "" && c.reviewOff(ctx) {
+		req.OwnerGroupID = group
+	}
+}
+
+// afterRaise is what follows a request being saved: the scanning team is told
+// it has something to scan, or — with no scan to wait for — it is approved
+// without review if Settings says so, and otherwise the reviewers are told.
+func (c *Console) afterRaise(r *http.Request, req *Request, target *Target, group string) {
+	ctx := r.Context()
+	if req.Status == StatusScanning {
+		c.notifyRoster(ctx, req, rosterScanners, "scanning team", "A migration needs a security scan",
+			fmt.Sprintf("%s raised a request to move %s to %s.\n\nAttach the scan reports to request #%d in the Migration console, then mark it ready for review — or fail the scan, with the reason.",
+				req.RequesterName, req.SourceAppName, target.Label, c.seqOf(ctx, req)))
+		return
+	}
+	c.readyForReview(r, req, target, group)
+}
+
+// readyForReview is a request arriving at review, from its raise or from its
+// scan: approved straight away when review is off, else the reviewers are told.
+func (c *Console) readyForReview(r *http.Request, req *Request, target *Target, group string) {
+	if c.approveUnreviewed(r, req, target, group) {
+		return
+	}
+	ctx := r.Context()
+	text := fmt.Sprintf("%s raised a request to move %s to %s, and it is waiting for review.", req.RequesterName, req.SourceAppName, target.Label)
+	if req.ScannedByName != "" {
+		text += fmt.Sprintf(" %s attached the scan reports and marked it ready.", req.ScannedByName)
+	}
+	text += fmt.Sprintf("\n\nOpen request #%d in the Migration console to approve or reject it.", c.seqOf(ctx, req))
+	c.notifyRoster(ctx, req, rosterReviewers, "reviewers", "A migration is waiting for review", text)
+}
+
+// seqOf is the request's number, which InsertRequest leaves to the database.
+func (c *Console) seqOf(ctx context.Context, req *Request) int64 {
+	if req.Seq == 0 {
+		if got, _ := c.store.GetRequest(ctx, req.ID); got != nil {
+			req.Seq = got.Seq
+		}
+	}
+	return req.Seq
 }
 
 // recordPromotionChecks records what a promotion is judged on when it is

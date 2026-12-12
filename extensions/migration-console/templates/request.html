@@ -128,6 +128,51 @@
   {{/* --- The decision, at the bottom. A reviewer who can approve without
          scrolling past the documents is a reviewer the documents were pointless
          for. --- */}}
+  {{/* --- The scanning team's two answers. Reports go under Notes and
+         documents, which they can add to; "ready" needs at least one there,
+         and "failed" ends the request with the reason the requester is sent. --- */}}
+  {{if $d.MayScan}}
+  <div class="card">
+    <div class="cardhead"><h2>Security scan</h2></div>
+    <div class="body stack">
+      <p class="small">Scan release <span class="mono">{{relref $d.SourceReleaseLabel}}</span> of {{$d.SourceAppName}},
+         attach the reports under <a href="#attachments">Notes and documents</a>, then mark it ready for review.</p>
+      {{if not $d.Attachments}}
+      <p class="hint">No documents are attached yet. Marking it ready needs at least one.</p>
+      {{end}}
+      <form method="post" action="{{url (printf "/requests/%s/scan/ready" $d.ID)}}" class="stack">
+        <div class="field">
+          <label for="scan-summary">Summary for the reviewer <span class="muted xs">Optional</span></label>
+          <textarea id="scan-summary" name="summary" placeholder="What was scanned, with which tools, and anything the reviewer should read first."></textarea>
+        </div>
+        <div><button class="primary" type="submit" {{if not $d.Attachments}}disabled{{end}}>Mark ready for review</button></div>
+      </form>
+      <details>
+        <summary class="btn">Fail the scan…</summary>
+        <form method="post" action="{{url (printf "/requests/%s/scan/fail" $d.ID)}}" class="stack" style="margin-top:8px">
+          <div class="field">
+            <label for="scan-fail">What the scan found</label>
+            <textarea id="scan-fail" name="reason" required placeholder="Required. The requester is emailed this."></textarea>
+          </div>
+          <p class="hint">This ends the request. The requester fixes it in a newer release and raises a new one.</p>
+          <div><button class="danger" type="submit">Fail the scan</button></div>
+        </form>
+      </details>
+    </div>
+  </div>
+  {{end}}
+
+  {{/* What the scanning team said when it marked the request ready: the
+       first thing a reviewer reads, so it sits above the decision. */}}
+  {{if and $d.ScanSummary (ne $d.Status "scan_failed")}}
+  <div class="card">
+    <div class="cardhead"><h2>Security scan</h2>
+      <span class="muted xs" style="margin-left:auto">Marked ready by {{$d.ScannedByName}}{{if $d.ScannedAt}}, {{whenp $d.ScannedAt}}{{end}}</span></div>
+    <div class="body"><div style="white-space:pre-wrap">{{$d.ScanSummary}}</div>
+      <p class="hint">The reports are under <a href="#attachments">Notes and documents</a>.</p></div>
+  </div>
+  {{end}}
+
   {{if $d.MayDecide}}
   <div class="card">
     <div class="cardhead"><h2>Your decision</h2></div>
@@ -273,6 +318,8 @@
         <dt>Release</dt><dd class="mono">{{relref $d.SourceReleaseLabel}}
           <div class="xs muted sub">{{relwhen $d.SourceReleaseLabel}}</div></dd>
         <dt>Raised by</dt><dd>{{$d.RequesterName}}<div class="xs muted sub">{{when $d.CreatedAt}}</div></dd>
+        {{if $d.ScannedByName}}<dt>{{if eq $d.Status "scan_failed"}}Scan failed by{{else}}Scanned by{{end}}</dt><dd>{{$d.ScannedByName}}
+          {{if $d.ScannedAt}}<div class="xs muted sub">{{whenp $d.ScannedAt}}</div>{{end}}</dd>{{end}}
         {{if $d.DecidedByName}}<dt>Decided by</dt><dd>{{$d.DecidedByName}}
           {{if $d.DecidedAt}}<div class="xs muted sub">{{whenp $d.DecidedAt}}</div>{{end}}</dd>{{end}}
         {{if $d.ScheduledFor}}<dt>Scheduled</dt><dd>{{whenp $d.ScheduledFor}}</dd>{{end}}
@@ -409,6 +456,21 @@
   <div class="card"><div class="body waiting">
     <span class="chip attention">Awaiting review</span>
     <div class="small">Any reviewer other than the requester can approve or reject it.</div>
+  </div></div>
+{{else if and (eq .Status "scanning") (not .MayScan)}}
+  <div class="card"><div class="body waiting">
+    <span class="chip attention">Awaiting scan</span>
+    <div class="small">The scanning team has been emailed. They attach the scan reports and mark it ready
+      for review, or fail the scan.</div>
+  </div></div>
+{{else if eq .Status "scan_failed"}}
+  <div class="card"><div class="body waiting">
+    <span class="chip danger">Scan failed</span>
+    <div class="small">{{.ScannedByName}} failed the security scan{{if .ScannedAt}} on {{whenp .ScannedAt}}{{end}}, so nothing
+      was sent{{if .Target}} to {{.Target.Label}}{{end}}.
+      <div style="white-space:pre-wrap">{{.ScanSummary}}</div>
+      <div class="muted xs">The reports are under Notes and documents. Fix it in a newer release, then raise a new request.</div>
+      {{template "newer" .}}</div>
   </div></div>
 {{else if eq .Status "deployed"}}
   <div class="card"><div class="body waiting">

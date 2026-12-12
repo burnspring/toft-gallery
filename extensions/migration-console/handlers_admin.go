@@ -351,14 +351,55 @@ func (c *Console) handleDeleteTarget(w http.ResponseWriter, r *http.Request) {
 	c.redirect(w, r, "/targets")
 }
 
-// --- Reviewers --------------------------------------------------------------
+// --- Reviewers and the scanning team ------------------------------------------
+
+// rosterKind is one of the two rosters: where its rows live, where its page
+// is, and the words its page and its history use.
+type rosterKind struct {
+	Table, Path, Nav, Title, Intro, Noun, EmptyTitle, EmptyBody, AddTitle string
+	Event                                                                 string
+}
+
+var (
+	reviewerRoster = rosterKind{Table: rosterReviewers, Path: "/reviewers", Nav: "reviewers",
+		Title: "Reviewers",
+		Intro: "People and groups who can approve and reject requests. Toft administrators aren’t reviewers unless they’re added here.",
+		Noun:  "reviewer", EmptyTitle: "Nobody can approve anything yet",
+		EmptyBody: "Add a person, or a group to add a whole team at once.",
+		AddTitle:  "Add a reviewer", Event: "reviewer"}
+	scannerRoster = rosterKind{Table: rosterScanners, Path: "/scanners", Nav: "scanners",
+		Title: "Scanning team",
+		Intro: "People and groups who scan a release before review: they’re emailed when a request is raised, attach the scan reports, and mark it ready for review or fail it. Used when Settings asks for a scan.",
+		Noun:  "member of the scanning team", EmptyTitle: "Nobody can scan anything yet",
+		EmptyBody: "Add a person, or a group to add a whole team at once.",
+		AddTitle:  "Add to the scanning team", Event: "scanner"}
+)
 
 func (c *Console) handleReviewers(w http.ResponseWriter, r *http.Request) {
+	c.showRoster(w, r, reviewerRoster)
+}
+func (c *Console) handleAddReviewer(w http.ResponseWriter, r *http.Request) {
+	c.addToRoster(w, r, reviewerRoster)
+}
+func (c *Console) handleRemoveReviewer(w http.ResponseWriter, r *http.Request) {
+	c.removeFromRoster(w, r, reviewerRoster)
+}
+func (c *Console) handleScanners(w http.ResponseWriter, r *http.Request) {
+	c.showRoster(w, r, scannerRoster)
+}
+func (c *Console) handleAddScanner(w http.ResponseWriter, r *http.Request) {
+	c.addToRoster(w, r, scannerRoster)
+}
+func (c *Console) handleRemoveScanner(w http.ResponseWriter, r *http.Request) {
+	c.removeFromRoster(w, r, scannerRoster)
+}
+
+func (c *Console) showRoster(w http.ResponseWriter, r *http.Request, k rosterKind) {
 	caller := c.resolveCaller(r)
 	if !c.requireEditor(w, r, caller) {
 		return
 	}
-	roster, _ := c.store.ListReviewers(r.Context())
+	roster, _ := c.store.ListRoster(r.Context(), k.Table)
 	var groups []Group
 	if source, _ := c.store.SourceTarget(r.Context()); source != nil {
 		if p, err := c.platformFor(source); err == nil {
@@ -376,12 +417,15 @@ func (c *Console) handleReviewers(w http.ResponseWriter, r *http.Request) {
 	for _, rv := range roster {
 		on[rv.SubjectType+":"+rv.SubjectID] = true
 	}
-	v := c.view(r, "Reviewers", "reviewers", caller, map[string]any{
-		"Roster": roster, "Groups": groups, "People": people, "On": on})
+	data := map[string]any{"Roster": roster, "Groups": groups, "People": people, "On": on, "Kind": k}
+	if k.Table == rosterScanners {
+		data["ScanOff"] = !c.scanRequired(r.Context())
+	}
+	v := c.view(r, k.Title, k.Nav, caller, data)
 	c.render.page(w, http.StatusOK, "reviewers", v)
 }
 
-func (c *Console) handleAddReviewer(w http.ResponseWriter, r *http.Request) {
+func (c *Console) addToRoster(w http.ResponseWriter, r *http.Request, k rosterKind) {
 	caller := c.resolveCaller(r)
 	if !c.requireEditor(w, r, caller) {
 		return
@@ -396,8 +440,8 @@ func (c *Console) handleAddReviewer(w http.ResponseWriter, r *http.Request) {
 	// The picker: "group:<id>" or "user:<id>", named from the same lists the
 	// page offered rather than from anything the form says.
 	if who := trimForm(r, "who"); who != "" && id == "" {
-		k, v, _ := strings.Cut(who, ":")
-		switch k {
+		kk, v, _ := strings.Cut(who, ":")
+		switch kk {
 		case "group":
 			kind, id = "group", v
 			if source, _ := c.store.SourceTarget(r.Context()); source != nil {
@@ -421,24 +465,24 @@ func (c *Console) handleAddReviewer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if id == "" {
-		c.refuse(w, r, caller, http.StatusUnprocessableEntity, "Choose a reviewer",
+		c.refuse(w, r, caller, http.StatusUnprocessableEntity, "Choose a group or a person",
 			"Choose a group or a person from the list, or enter a Toft user ID.")
 		return
 	}
 	if name == "" {
 		name = id
 	}
-	if err := c.store.AddReviewer(r.Context(), Reviewer{
+	if err := c.store.AddToRoster(r.Context(), k.Table, Reviewer{
 		ID: newID(), SubjectType: kind, SubjectID: id, SubjectName: name, AddedByName: caller.Name()}); err != nil {
-		c.refuse(w, r, caller, http.StatusInternalServerError, "Couldn’t add the reviewer", err.Error())
+		c.refuse(w, r, caller, http.StatusInternalServerError, "Couldn’t add the "+k.Noun, err.Error())
 		return
 	}
-	_ = c.store.WriteEvent(r.Context(), Event{Action: "reviewer.added",
+	_ = c.store.WriteEvent(r.Context(), Event{Action: k.Event + ".added",
 		ActorID: caller.ID(), ActorName: caller.Name(), Detail: kind + " " + name})
-	c.redirect(w, r, "/reviewers")
+	c.redirect(w, r, k.Path)
 }
 
-func (c *Console) handleRemoveReviewer(w http.ResponseWriter, r *http.Request) {
+func (c *Console) removeFromRoster(w http.ResponseWriter, r *http.Request, k rosterKind) {
 	caller := c.resolveCaller(r)
 	if !c.requireEditor(w, r, caller) {
 		return
@@ -446,19 +490,19 @@ func (c *Console) handleRemoveReviewer(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := r.PathValue("id")
 	who := id
-	roster, _ := c.store.ListReviewers(ctx)
+	roster, _ := c.store.ListRoster(ctx, k.Table)
 	for _, rv := range roster {
 		if rv.ID == id {
 			who = rv.SubjectName
 		}
 	}
-	if err := c.store.RemoveReviewer(ctx, id); err != nil {
-		c.refuse(w, r, caller, http.StatusInternalServerError, "Couldn’t remove the reviewer", err.Error())
+	if err := c.store.RemoveFromRoster(ctx, k.Table, id); err != nil {
+		c.refuse(w, r, caller, http.StatusInternalServerError, "Couldn’t remove the "+k.Noun, err.Error())
 		return
 	}
-	_ = c.store.WriteEvent(ctx, Event{Action: "reviewer.removed",
+	_ = c.store.WriteEvent(ctx, Event{Action: k.Event + ".removed",
 		ActorID: caller.ID(), ActorName: caller.Name(), Detail: who})
-	c.redirect(w, r, "/reviewers")
+	c.redirect(w, r, k.Path)
 }
 
 // --- Settings ---------------------------------------------------------------
@@ -574,6 +618,16 @@ func (c *Console) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 					"false": "requests need a reviewer's approval"}[off]})
 		}
 		_ = c.store.SetSetting(ctx, SettingReviewOff, off)
+
+		// The scan switch sits beside it on the same form, so it is guarded by
+		// the same marker.
+		scan := boolValue(r.FormValue("scan_required"))
+		if scan != boolValue(settings[SettingScanRequired]) {
+			_ = c.store.WriteEvent(ctx, Event{Action: "settings.scan", ActorID: caller.ID(), ActorName: caller.Name(),
+				Detail: map[string]string{"true": "every request needs a security scan before review",
+					"false": "requests no longer need a security scan"}[scan]})
+		}
+		_ = c.store.SetSetting(ctx, SettingScanRequired, scan)
 	}
 	// The assistant's two fields are on the form only when a model is
 	// attached; a save from a page without them leaves them as they were.

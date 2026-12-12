@@ -533,7 +533,7 @@ var assistantTools = []aTool{
 				"request_id": map[string]any{"type": "string"},
 				"reason":     map[string]any{"type": "string"}}}},
 	{Name: "propose_newer_release",
-		Description: "Prepare a request to migrate a newer release of an app that a deployed request already migrated: same app, same destination, a later release. Name the deployed request. For a request that was a promotion the newer release goes to the first target of its chain and is promoted from there. Leave deployment_id empty for the release serving now. It does not submit anything.",
+		Description: "Prepare a request to migrate a newer release of an app that a request already migrated, or whose security scan failed: same app, same destination, a later release. Name that request. For a request that was a promotion the newer release goes to the first target of its chain and is promoted from there. Leave deployment_id empty for the release serving now. It does not submit anything.",
 		Schema: map[string]any{"type": "object", "required": []string{"request_id", "reason"},
 			"properties": map[string]any{
 				"request_id":    map[string]any{"type": "string", "description": "The deployed request, by id or number."},
@@ -690,7 +690,7 @@ func (t *toolRun) visible(ctx context.Context) ([]Request, error) {
 	if err != nil {
 		return nil, err
 	}
-	if t.caller.Editor || t.caller.Reviewer {
+	if t.caller.Editor || t.caller.Reviewer || t.caller.Scanner {
 		return all, nil
 	}
 	var out []Request
@@ -717,9 +717,10 @@ func (t *toolRun) summary(rq Request, labels map[string]string) map[string]any {
 		"target": labels[rq.TargetID], "target_id": rq.TargetID,
 		"status": rq.Status, "status_label": statusLabel(rq.Status),
 		"release": rq.SourceReleaseLabel, "requested_by": rq.RequesterName,
-		"raised_at":     rq.CreatedAt.UTC().Format(time.RFC3339),
-		"awaiting_them": t.caller.Reviewer && rq.Status == StatusSubmitted && rq.RequesterID != t.caller.ID(),
-		"theirs":        rq.RequesterID == t.caller.ID(),
+		"raised_at": rq.CreatedAt.UTC().Format(time.RFC3339),
+		"awaiting_them": (t.caller.Reviewer && rq.Status == StatusSubmitted && rq.RequesterID != t.caller.ID()) ||
+			(t.caller.Scanner && rq.Status == StatusScanning),
+		"theirs": rq.RequesterID == t.caller.ID(),
 	}
 	if rq.ScheduledFor != nil {
 		row["scheduled_for"] = rq.ScheduledFor.UTC().Format(time.RFC3339)
@@ -787,6 +788,10 @@ func (t *toolRun) request(ctx context.Context, id string) (any, error) {
 	}
 	row := t.summary(*rq, t.targetLabels(ctx))
 	row["deployment_id"] = rq.SourceDeploymentID
+	if rq.ScannedByName != "" {
+		row["scanned_by"] = rq.ScannedByName
+		row["scan_summary"] = clip(rq.ScanSummary, 1000)
+	}
 	row["reason"] = clip(rq.Reason, 1000)
 	row["note"] = clip(rq.Note, 1000)
 	if rq.DecidedByName != "" {
@@ -881,8 +886,8 @@ func (t *toolRun) proposeNewer(ctx context.Context, a map[string]string) (any, e
 	if err != nil {
 		return nil, err
 	}
-	if rq.Status != StatusDeployed {
-		return nil, fmt.Errorf("request #%d is %s, not deployed; a newer release follows a request that deployed — to retry this one, use propose_request with its app, release and target", rq.Seq, statusLabel(rq.Status))
+	if rq.Status != StatusDeployed && rq.Status != StatusScanFailed {
+		return nil, fmt.Errorf("request #%d is %s; a newer release follows a request that deployed or failed its scan — to retry this one, use propose_request with its app, release and target", rq.Seq, statusLabel(rq.Status))
 	}
 	app, err := t.raisable(ctx, rq.SourceAppID)
 	if err != nil {
@@ -911,7 +916,7 @@ func (t *toolRun) proposeNewer(ctx context.Context, a map[string]string) (any, e
 		return nil, errors.New("that release isn’t among this app’s successful releases; call list_releases")
 	}
 	if pick.ID == rq.SourceDeploymentID {
-		return nil, fmt.Errorf("that is the release request #%d already sent; nothing newer has been deployed on the source. The person deploys the new version of %s there first", rq.Seq, app.Name)
+		return nil, fmt.Errorf("that is the release request #%d named; nothing newer has been deployed on the source. The person deploys the new version of %s there first", rq.Seq, app.Name)
 	}
 	q := url.Values{"next": {rq.ID}, "app": {app.ID}, "deployment": {pick.ID}, "target": {target.ID},
 		"sent": {rq.SourceDeploymentID}, "reason": {clip(a["reason"], 1000)}}
@@ -934,6 +939,7 @@ func (c *Console) assistantSystem(caller Caller) string {
 		"You are the assistant in the Migration console, a change-request tool that moves apps from one Toft install to another.",
 		"A request pins one release of one app and names a target. A named reviewer approves or rejects it, then the console pushes it.",
 		"Some targets only take promotions of a request that deployed to another target first (for example Prod takes releases from Stage).",
+		"When Settings asks for it, a request first waits for the scanning team (status scanning, 'Awaiting scan'), who attach scan reports and mark it ready for review or fail it (scan_failed, which ends it; the fix is a newer release).",
 		"You are talking to " + caller.Name() + ". Use the tools to answer from the console's real data; never guess ids.",
 		"You cannot submit, approve, reject, cancel or schedule anything. propose_request, propose_promotion and propose_newer_release only prepare a form the person reviews and submits themselves; say so, and never claim something was submitted.",
 		"To send a newer version of an app that was already migrated, find the deployed request that sent it and use propose_newer_release.",

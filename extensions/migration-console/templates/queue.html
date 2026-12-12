@@ -24,8 +24,11 @@
   {{if .Caller.Reviewer}}
   <a href="{{url "/?tab=review"}}" {{if eq $d.Tab "review"}}aria-current="page"{{end}}>Awaiting me <span class="count">({{index $d.Counts "review"}})</span></a>
   {{end}}
+  {{if .Caller.Scanner}}
+  <a href="{{url "/?tab=scan"}}" {{if eq $d.Tab "scan"}}aria-current="page"{{end}}>To scan <span class="count">({{index $d.Counts "scan"}})</span></a>
+  {{end}}
   <a href="{{url "/?tab=mine"}}" {{if eq $d.Tab "mine"}}aria-current="page"{{end}}>Mine <span class="count">({{index $d.Counts "mine"}})</span></a>
-  {{if or .Caller.Editor .Caller.Reviewer}}
+  {{if or .Caller.Editor .Caller.Reviewer .Caller.Scanner}}
   <a href="{{url "/?tab=all"}}" {{if eq $d.Tab "all"}}aria-current="page"{{end}}>All <span class="count">({{index $d.Counts "all"}})</span></a>
   {{end}}
 </nav>
@@ -36,6 +39,8 @@
         <h3>Nothing here</h3>
         {{if eq $d.Tab "review"}}
           <p>No requests are waiting on you. Requests appear here when someone else raises one and you’re a reviewer.</p>
+        {{else if eq $d.Tab "scan"}}
+          <p>Nothing is waiting for a scan. Requests appear here when they’re raised, while scanning is on in Settings.</p>
         {{else if eq $d.Tab "mine"}}
           <p>You haven’t raised a migration request, and nobody has added you to one.</p>
           {{if $d.CanRaise}}<a class="btn primary" href="{{url "/requests/new"}}">Raise one</a>{{end}}

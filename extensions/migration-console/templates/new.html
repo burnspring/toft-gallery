@@ -3,7 +3,9 @@
 <div class="pagehead">
   <div>
     <h1>New migration request</h1>
-    <p>Pick an app, the release to send and where it goes. A reviewer approves it, then it’s sent.</p>
+    <p>Pick an app, the release to send and where it goes.
+       {{if $d.ScanOn}}The scanning team scans it, a reviewer approves it, then it’s sent.
+       {{else}}A reviewer approves it, then it’s sent.{{end}}</p>
   </div>
 </div>
 
@@ -21,7 +23,7 @@
 
 {{if $d.Next}}
   {{template "_notice" dict "Tone" "info" "Title" "A newer release of a migrated app"
-      "Body" "The app and target are filled in from the earlier request. Choose the release to send; the one already sent is marked. This new request gets its own review."}}
+      "Body" "The app and target are filled in from the earlier request. Choose the release to send; the earlier request’s release is marked. This new request gets its own review."}}
 {{end}}
 
 {{if or $d.Promote $d.PromoteWhy}}
@@ -72,7 +74,7 @@
     {{template "moreoptions" dict "D" $d}}
 
     <div class="inline">
-      <button class="primary" type="submit">{{if $d.ReviewOff}}Submit{{else}}Submit for review{{end}}</button>
+      <button class="primary" type="submit">{{if $d.ScanOn}}Submit for scanning{{else if $d.ReviewOff}}Submit{{else}}Submit for review{{end}}</button>
       <a class="btn" href="{{url (printf "/requests/%s" $p.ID)}}">Cancel</a>
     </div>
   </div>
@@ -148,7 +150,7 @@
     {{template "moreoptions" dict "D" $d}}
 
     <div class="inline">
-      <button class="primary" type="submit">{{if $d.ReviewOff}}Submit{{else}}Submit for review{{end}}</button>
+      <button class="primary" type="submit">{{if $d.ScanOn}}Submit for scanning{{else if $d.ReviewOff}}Submit{{else}}Submit for review{{end}}</button>
       <a class="btn" href="{{url "/"}}">Cancel</a>
     </div>
   </div>
@@ -173,7 +175,7 @@
 {{end}}
 {{if .NoNewer}}
   {{template "_notice" dict "Tone" "attention" "Title" "Nothing newer yet"
-      "Body" "The release serving now is the one already sent. Deploy the new version of the app on this install first, then choose it here."}}
+      "Body" "The release serving now is the one the earlier request named. Deploy the new version of the app on this install first, then choose it here."}}
 {{end}}
 {{if .Gone}}
   {{template "_notice" dict "Tone" "attention" "Title" "That release is no longer available"
@@ -191,7 +193,7 @@
         {{if $r.Current}}<span class="chip ok">Serving now</span>{{end}}
         {{/* The preselected row needs a label only when it isn't the serving one. */}}
         {{if and $r.Wanted (not $r.Current)}}<span class="chip info">{{if $.Again}}From the earlier request{{else}}Suggested{{end}}</span>{{end}}
-        {{if $r.Sent}}<span class="chip neutral">Already sent</span>{{end}}
+        {{if $r.Sent}}<span class="chip neutral">Earlier request</span>{{end}}
       </td>
       <td class="drop-md">
         {{if $r.Verdict}}{{template "_chip" $r.Verdict}}

@@ -265,3 +265,25 @@ ALTER TABLE mc_links ADD COLUMN IF NOT EXISTS target_app_name text NOT NULL DEFA
 -- name somebody added on the target (leave it). JSON array; '' until known.
 ALTER TABLE mc_requests ADD COLUMN IF NOT EXISTS env_names text NOT NULL DEFAULT '';
 ALTER TABLE mc_links ADD COLUMN IF NOT EXISTS env_names text NOT NULL DEFAULT '';
+
+-- The scanning team: a second roster, the same shape as the reviewers'. With
+-- scanning on in Settings, a request waits for one of them to attach the scan
+-- reports and mark it ready before any reviewer is asked. A table of its own
+-- rather than a role column, because the reviewers' UNIQUE cannot be widened
+-- idempotently, and the two rosters are never read together.
+CREATE TABLE IF NOT EXISTS mc_scanners (
+    id            text PRIMARY KEY,
+    subject_type  text NOT NULL,          -- 'user' | 'group'
+    subject_id    text NOT NULL,
+    subject_name  text NOT NULL,
+    added_by_name text NOT NULL DEFAULT '',
+    added_at      timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (subject_type, subject_id)
+);
+
+-- Who marked the scan done, when, and what they said: the summary when it
+-- passed, the reason when it failed.
+ALTER TABLE mc_requests ADD COLUMN IF NOT EXISTS scanned_by_id text NOT NULL DEFAULT '';
+ALTER TABLE mc_requests ADD COLUMN IF NOT EXISTS scanned_by_name text NOT NULL DEFAULT '';
+ALTER TABLE mc_requests ADD COLUMN IF NOT EXISTS scanned_at timestamptz;
+ALTER TABLE mc_requests ADD COLUMN IF NOT EXISTS scan_summary text NOT NULL DEFAULT '';

@@ -1,18 +1,26 @@
 {{define "content"}}
 {{$d := .Data}}
+{{$k := $d.Kind}}
+{{/* One template for both rosters — the reviewers and the scanning team —
+     worded from the rosterKind the handler passes. */}}
 <div class="pagehead">
   <div>
-    <h1>Reviewers</h1>
-    <p>People and groups who can approve and reject requests. Toft administrators aren’t reviewers unless they’re added here.</p>
+    <h1>{{$k.Title}}</h1>
+    <p>{{$k.Intro}}</p>
   </div>
 </div>
+
+{{if $d.ScanOff}}
+  {{template "_notice" dict "Tone" "neutral" "Title" "Scanning is off"
+      "Body" "Requests go straight to review. Turn on “Every request needs a security scan” under Setup → Settings to use this team."}}
+{{end}}
 
 <div class="stack">
   <div class="card">
     <div class="cardhead"><h2>Roster</h2></div>
     {{if not $d.Roster}}
-      <div class="empty"><h3>Nobody can approve anything yet</h3>
-        <p>Add a person, or a group to add a whole team at once.</p></div>
+      <div class="empty"><h3>{{$k.EmptyTitle}}</h3>
+        <p>{{$k.EmptyBody}}</p></div>
     {{else}}
     <div class="tablewrap"><table>
       <thead><tr><th>Who</th><th>Type</th><th class="drop-md">Added by</th><th></th></tr></thead>
@@ -20,15 +28,15 @@
         <tr><td><strong>{{.SubjectName}}</strong><div class="mono xs muted">{{.SubjectID}}</div></td>
             <td>{{if eq .SubjectType "group"}}<span class="chip info">Group</span>{{else}}<span class="chip neutral">Person</span>{{end}}</td>
             <td class="drop-md small muted">{{.AddedByName}}, {{ago .AddedAt}}</td>
-            <td><form method="post" action="{{url (printf "/reviewers/%s/delete" .ID)}}">
+            <td><form method="post" action="{{url (printf "%s/%s/delete" $k.Path .ID)}}">
                   <button class="small" type="submit">Remove</button></form></td></tr>
       {{end}}</tbody>
     </table></div>
     {{end}}
   </div>
 
-  <form class="card measure" method="post" action="{{url "/reviewers"}}">
-    <div class="cardhead"><h2>Add a reviewer</h2></div>
+  <form class="card measure" method="post" action="{{url $k.Path}}">
+    <div class="cardhead"><h2>{{$k.AddTitle}}</h2></div>
     <div class="body stack">
       <div class="field">
         <label for="who">Group or person</label>
@@ -38,7 +46,7 @@
           <optgroup label="Groups on this install">
             {{range $d.Groups}}
             <option value="group:{{.ID}}" {{if index $d.On (printf "group:%s" .ID)}}disabled{{end}}>
-              {{.Name}} · Members: {{.Members}}{{if index $d.On (printf "group:%s" .ID)}} — already a reviewer{{end}}</option>
+              {{.Name}} · Members: {{.Members}}{{if index $d.On (printf "group:%s" .ID)}} — already added{{else if not .Email}} — no address, so it won’t be emailed{{end}}</option>
             {{end}}
           </optgroup>
           {{end}}
@@ -46,7 +54,7 @@
           <optgroup label="People">
             {{range $d.People}}
             <option value="user:{{.ID}}" {{if index $d.On (printf "user:%s" .ID)}}disabled{{end}}>
-              {{.Label}}{{if .Email}} · {{.Email}}{{end}}{{if index $d.On (printf "user:%s" .ID)}} — already a reviewer{{end}}</option>
+              {{.Label}}{{if .Email}} · {{.Email}}{{end}}{{if index $d.On (printf "user:%s" .ID)}} — already added{{end}}</option>
             {{end}}
           </optgroup>
           {{end}}
@@ -54,8 +62,8 @@
         {{/* Groups come from this install's directory, which the console's key
              may read. People can't: the key may never list users, so the
              people offered are everyone who has opened this console. */}}
-        <p class="hint">A group adds a whole team. People appear here once they’ve opened this console;
-           ask someone to open it, or add them by ID below.</p>
+        <p class="hint">A group adds a whole team, and is emailed at the group’s own address. People appear
+           here once they’ve opened this console; ask someone to open it, or add them by ID below.</p>
       </div>
 
       <details class="more">

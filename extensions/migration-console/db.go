@@ -90,6 +90,9 @@ const (
 	// approval (Settings). Unset means they do: review is the default, and
 	// only an editor turning it off changes that.
 	SettingReviewOff = "review_off"
+	// SettingScanRequired is "true" when every request waits for the scanning
+	// team before review. Off by default, so an upgrade changes nothing.
+	SettingScanRequired = "scan_required"
 	// SettingTickRefused is written when the platform refused to start the
 	// tick with jobs_unavailable, as "<RFC 3339 time> <the platform's words>",
 	// and cleared by the next start it accepts. It is not configuration: it is

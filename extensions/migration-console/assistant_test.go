@@ -253,7 +253,7 @@ func TestAssistantProposesANewerRelease(t *testing.T) {
 	if len(tools) != 2 {
 		t.Fatalf("want 2 tool results, got %d", len(tools))
 	}
-	if !strings.Contains(tools[0], "already sent") {
+	if !strings.Contains(tools[0], "nothing newer") {
 		t.Errorf("proposing the release already on Prod as newer was not refused: %s", tools[0])
 	}
 	if !strings.Contains(tools[1], "Stage first") {

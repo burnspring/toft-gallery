@@ -94,6 +94,67 @@ func (c *Console) notifyGroupAbout(ctx context.Context, req *Request, subject, t
 	c.deliver(ctx, req, []string{addr}, subject, text, "administrators’ group")
 }
 
+// notifyRoster mails everybody on one of the two rosters about a request: a
+// person at the address the console last saw for them, a group at the group's
+// **own address** from the source install's directory. A group with no
+// address, or a person who has never opened the console, can't be reached;
+// the ledger says how many were, so a silent roster is visible. The requester
+// is left out: nobody needs telling about their own request.
+func (c *Console) notifyRoster(ctx context.Context, req *Request, table, audience, subject, text string) {
+	roster, err := c.store.ListRoster(ctx, table)
+	if err != nil || len(roster) == 0 {
+		return
+	}
+	people, _ := c.store.KnownPeople(ctx)
+	email := map[string]string{}
+	for _, p := range people {
+		email[p.ID] = p.Email
+	}
+	var groups map[string]string
+	seen := map[string]bool{}
+	var to []string
+	missed := 0
+	add := func(addr string) {
+		addr = strings.TrimSpace(addr)
+		if addr == "" {
+			missed++
+			return
+		}
+		if k := strings.ToLower(addr); !seen[k] && k != strings.ToLower(req.RequesterEmail) {
+			seen[k] = true
+			to = append(to, addr)
+		}
+	}
+	for _, r := range roster {
+		if r.SubjectType == "user" {
+			if r.SubjectID != req.RequesterID {
+				add(email[r.SubjectID])
+			}
+			continue
+		}
+		if groups == nil {
+			groups = map[string]string{}
+			if source, _ := c.store.SourceTarget(ctx); source != nil {
+				if p, err := c.platformFor(source); err == nil {
+					gs, _ := p.Groups(ctx)
+					for _, g := range gs {
+						groups[g.ID] = g.Email
+					}
+				}
+			}
+		}
+		add(groups[r.SubjectID])
+	}
+	if missed > 0 {
+		_ = c.store.WriteEvent(ctx, Event{Action: "notification.failed", ActorName: "the console",
+			RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID,
+			Detail: fmt.Sprintf("%s: %d on the roster have no address the console knows — a group without its own address, or a person who hasn’t opened the console", audience, missed)})
+	}
+	if len(to) > 0 {
+		c.deliver(ctx, req, to, subject, text, audience)
+	}
+}
+
 func (c *Console) deliver(ctx context.Context, req *Request, to []string, subject, text, audience string) {
 	// Detached from the request that triggered it, and bounded: a send must
 	// never block or fail the thing it is about.

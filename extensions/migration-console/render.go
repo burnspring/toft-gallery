@@ -88,7 +88,7 @@ func (r *renderer) funcs() template.FuncMap {
 		// setupnav: the pages that sit under Setup's tabs.
 		"setupnav": func(nav string) bool {
 			switch nav {
-			case "health", "targets", "reviewers", "links", "settings":
+			case "health", "targets", "reviewers", "scanners", "links", "settings":
 				return true
 			}
 			return false
@@ -190,9 +190,9 @@ func tone(status string) string {
 	switch status {
 	case StatusDeployed, LinkUpToDate, "ok", "clean", "pass", "active":
 		return "ok"
-	case StatusSubmitted, StatusApproved, StatusDeploying, LinkBehind, LinkDiverged, "drift", "warn", CheckDiffers:
+	case StatusSubmitted, StatusScanning, StatusApproved, StatusDeploying, LinkBehind, LinkDiverged, "drift", "warn", CheckDiffers:
 		return "attention"
-	case StatusFailed, StatusRejected, "fail", "vulnerable", "blocked":
+	case StatusFailed, StatusRejected, StatusScanFailed, "fail", "vulnerable", "blocked":
 		return "danger"
 	case StatusWithdrawn, StatusCancelled, StatusDraft, LinkNotChecked, "skipped", "absent", "",
 		CheckWaived, CheckAcknowledged, CheckNotRecorded:
@@ -211,6 +211,10 @@ func statusLabel(status string) string {
 		return "Draft"
 	case StatusSubmitted:
 		return "Awaiting review"
+	case StatusScanning:
+		return "Awaiting scan"
+	case StatusScanFailed:
+		return "Scan failed"
 	case StatusApproved:
 		return "Approved"
 	case StatusDeploying:
