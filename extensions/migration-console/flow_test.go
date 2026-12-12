@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -806,5 +807,60 @@ func TestMigratingSyncsTheEnvironment(t *testing.T) {
 	}
 	if !said {
 		t.Error("the history doesn't say what the sync changed")
+	}
+}
+
+// "Migrate a newer release" on a deployed request: the next version of the
+// same app, prefilled with the app and the target and never the release. A
+// promotion's newer release starts where its chain began, because Prod takes
+// nothing directly; the release already sent is marked and not preselected.
+func TestADeployedRequestOffersANewerRelease(t *testing.T) {
+	hs, up := stagedApp(t)
+	if w := hs.promote(up.ID, nil); w.Code != http.StatusSeeOther {
+		t.Fatal(refusal(w))
+	}
+	prom := hs.newest()
+	hs.approve(prom.ID, "grace", url.Values{"owner_group_id": {"g-prod"}})
+	hs.tick()
+	hs.tick()
+	if got := hs.request(prom.ID); got.Status != StatusDeployed {
+		t.Fatalf("the promotion ended %s: %s", got.Status, got.Failure)
+	}
+
+	for _, rq := range []*Request{up, prom} {
+		page := hs.do("ada", RoleViewer, "GET", "/requests/"+rq.ID, nil).Body.String()
+		for _, want := range []string{"Migrate a newer release", "next=" + rq.ID, "app=orders",
+			"target=t-stage", "sent=" + up.SourceDeploymentID} {
+			if !strings.Contains(page, want) {
+				t.Errorf("request %d offers no newer release to Stage (%q missing)", rq.Seq, want)
+			}
+		}
+		if strings.Contains(page, "target=t-prod&amp;sent") {
+			t.Errorf("request %d offers a newer release straight to Prod, which takes nothing directly", rq.Seq)
+		}
+	}
+	if page := hs.do("ada", RoleViewer, "GET", "/requests/"+prom.ID, nil).Body.String(); !strings.Contains(page, "goes to Stage first") {
+		t.Error("the promotion's offer doesn't say a newer release starts at Stage")
+	}
+
+	form := hs.do("ada", RoleViewer, "GET", "/requests/new?next="+prom.ID+"&app=orders&target=t-stage&sent="+up.SourceDeploymentID, nil).Body.String()
+	if !strings.Contains(form, "A newer release of a migrated app") || !strings.Contains(form, "sent="+up.SourceDeploymentID) {
+		t.Error("the form doesn't say where it came from, or drops the release already sent")
+	}
+
+	picker := func() string {
+		return hs.do("ada", RoleViewer, "GET", "/releases?app_id=orders&sent="+up.SourceDeploymentID, nil).Body.String()
+	}
+	if got := picker(); !strings.Contains(got, "Nothing newer yet") || strings.Contains(got, "checked") {
+		t.Error("with nothing newer deployed the picker preselects the release already sent, or says nothing")
+	}
+	hs.source.release("orders", "orders", "ada", []byte("PK release two"))
+	got := picker()
+	if strings.Contains(got, "Nothing newer yet") || !strings.Contains(got, "Already sent") {
+		t.Fatalf("a newer release is on the list but the picker doesn't tell them apart: %s", got)
+	}
+	newest := hs.source.deploys["orders"][0].ID
+	if !regexp.MustCompile(`value="` + newest + `" required\s+checked`).MatchString(got) {
+		t.Error("the newer release serving now isn't preselected")
 	}
 }

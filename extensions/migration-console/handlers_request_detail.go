@@ -68,6 +68,20 @@ type RequestData struct {
 	// MayResolveChecks is a reviewer who did not raise this request: who may
 	// waive a lockfile check or acknowledge a parity difference.
 	MayResolveChecks bool
+	// Newer is, on a deployed request, where a newer release of the same app
+	// starts: this request's target, or for a promotion the target its chain
+	// began at, because a newer release reaches a gated target only by being
+	// promoted again. Nil for somebody who may not raise for the app.
+	Newer *NewerOffer
+}
+
+// NewerOffer is "Migrate a newer release" on a deployed request.
+type NewerOffer struct {
+	TargetID    string
+	TargetLabel string
+	// Via is set when the newer release starts somewhere other than this
+	// request's target: the label of where it starts.
+	Via string
 }
 
 // PromotionOffer is one "Promote to <label>" on a deployed request, or the
@@ -185,6 +199,7 @@ func (c *Console) handleRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Status == StatusDeployed {
 		data.Promotions = c.promotionOffers(ctx, caller, req, data.Target)
+		data.Newer = c.newerOffer(ctx, caller, req)
 	}
 
 	v := c.view(r, "Request", "queue", caller, data)
@@ -215,6 +230,57 @@ func (c *Console) promotionOffers(ctx context.Context, caller Caller, req *Reque
 		out = append(out, o)
 	}
 	return out
+}
+
+// newerOffer is where "Migrate a newer release" points, or nil when this
+// person may not raise for the app. A promotion's newer release starts where
+// its chain began — Dev, not Prod — since a gated target takes nothing
+// directly. The form re-checks all of it on submit; this only decides
+// whether the button is worth showing.
+func (c *Console) newerOffer(ctx context.Context, caller Caller, req *Request) *NewerOffer {
+	if caller.Viewer == nil {
+		return nil
+	}
+	apps, _, err := c.raisableApps(ctx, caller)
+	if err != nil {
+		return nil
+	}
+	mine := false
+	for _, a := range apps {
+		mine = mine || a.ID == req.SourceAppID
+	}
+	if !mine {
+		return nil
+	}
+	t, via := c.newerStart(ctx, req)
+	if t == nil {
+		return nil
+	}
+	o := &NewerOffer{TargetID: t.ID, TargetLabel: t.Label}
+	if via {
+		o.Via = t.Label
+	}
+	return o
+}
+
+// newerStart is the target a newer release of a deployed request's app goes
+// to: the request's own, or for a promotion the one its chain began at (via
+// true). Nil when that chain cannot be read or its start takes nothing
+// directly any more.
+func (c *Console) newerStart(ctx context.Context, req *Request) (*Target, bool) {
+	root := req
+	for i := 0; root.PromotedFrom != "" && i < 16; i++ {
+		up, _ := c.store.GetRequest(ctx, root.PromotedFrom)
+		if up == nil {
+			return nil, false
+		}
+		root = up
+	}
+	t, _ := c.store.GetTarget(ctx, root.TargetID)
+	if t == nil || t.Kind != TargetKindTarget || t.Gated() {
+		return nil, false
+	}
+	return t, root != req
 }
 
 func isViewer(vs []RequestViewer, id string) bool {

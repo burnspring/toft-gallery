@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"html"
 	"net/http"
 	"net/url"
@@ -214,5 +215,57 @@ func TestAssistantOnBedrockAndARefusal(t *testing.T) {
 	b := html.UnescapeString(w.Body.String())
 	if !strings.Contains(b, "This app has spent its daily budget.") || !strings.Contains(b, "assistant-turn assistant error") {
 		t.Fatalf("the gateway's refusal isn't shown as one:\n%s", b)
+	}
+}
+
+// "Migrate a newer release" from the chat: named by the deployed request, it
+// refuses when nothing newer exists and, for a promotion, starts at Stage.
+func TestAssistantProposesANewerRelease(t *testing.T) {
+	hs, up := stagedApp(t)
+	if w := hs.promote(up.ID, nil); w.Code != http.StatusSeeOther {
+		t.Fatal(refusal(w))
+	}
+	prom := hs.newest()
+	hs.approve(prom.ID, "grace", url.Values{"owner_group_id": {"g-prod"}})
+	hs.tick()
+	hs.tick()
+	hs.models = []modelLabel{{Kind: modelKindOpenRouter, Name: "default", Model: "x/y", Default: true}}
+	enableAssistant(t, hs, "openrouter:default")
+
+	var newer string
+	hs.modelFn = func(kind string, body map[string]any) (int, any) {
+		switch len(toolMessages(body)) {
+		case 0:
+			return 200, toolCall("c1", "propose_newer_release", map[string]string{
+				"request_id": fmt.Sprintf("#%d", prom.Seq), "reason": "v2"})
+		case 1:
+			newer = hs.source.release("orders", "orders", "ada", []byte("PK release two")).ID
+			return 200, toolCall("c2", "propose_newer_release", map[string]string{
+				"request_id": prom.ID, "reason": "v2"})
+		}
+		return 200, answer("Prepared; it goes to Stage first.")
+	}
+	w := hs.do("ada", RoleViewer, "POST", "/assistant", url.Values{"message": {"ship the new orders to prod"}, "transcript": {""}})
+	if w.Code != http.StatusOK {
+		t.Fatalf("POST /assistant: %s", refusal(w))
+	}
+	tools := toolMessages(hs.modelSeen[len(hs.modelSeen)-1])
+	if len(tools) != 2 {
+		t.Fatalf("want 2 tool results, got %d", len(tools))
+	}
+	if !strings.Contains(tools[0], "already sent") {
+		t.Errorf("proposing the release already on Prod as newer was not refused: %s", tools[0])
+	}
+	if !strings.Contains(tools[1], "Stage first") {
+		t.Errorf("the route through Stage isn't told to the model: %s", tools[1])
+	}
+	page := html.UnescapeString(w.Body.String())
+	for _, want := range []string{"next=" + prom.ID, "deployment=" + newer, "sent=" + up.SourceDeploymentID, "target=t-stage"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the prepared form lacks %q:\n%s", want, page)
+		}
+	}
+	if all, _ := hs.c.store.ListRequests(context.Background()); len(all) != 2 {
+		t.Fatalf("the assistant raised a request: %d on file", len(all))
 	}
 }

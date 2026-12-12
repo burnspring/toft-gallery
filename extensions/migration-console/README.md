@@ -39,6 +39,12 @@ Gallery on the **source** install, then completes a short setup.
   with the app, the release, the target, the destination and the reason already
   filled in. It is a prefill and never a reopening: the new request gets its own
   review, because the old approval was for those bytes.
+- **A newer version follows the same path.** A deployed request offers
+  *Migrate a newer release*: a new request for the same app and target, with
+  the release left to choose and the one already sent marked, never
+  preselected. For a promotion it starts at the first target of the chain —
+  a newer release reaches Prod by going through Stage again. The name on the
+  target comes from the app already there.
 - **Environments can be put in order.** A target can require another — Prod
   takes releases from Stage — and then a request to it must **promote** a
   request that deployed to Stage. The app and the release are copied from that
@@ -162,8 +168,8 @@ connection (Bedrock or OpenRouter) to this app; then one of the console's
 editors ticks *Offer the assistant* under Setup → Settings and picks which of the offered
 models it uses. People get an **Assistant** tab where they ask about their
 migrations — *what's waiting on me?*, *why did request 42 fail?* — or describe
-one, and it prepares the ordinary request form, filled in, for them to check
-and submit. It reads with the person's own access, the same rules the pages
+one — *send the new version of orders to Prod* — and it prepares the ordinary
+request form, filled in, for them to check and submit. It reads with the person's own access, the same rules the pages
 use, and it cannot submit, approve, reject or cancel anything: the form's own
 submit does that, with every check it always makes. Its model calls go through
 Toft's model gateway, so they are charged to this app and stop when the

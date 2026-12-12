@@ -19,6 +19,11 @@
       "Body" "Nothing has been submitted yet. Check the details and submit; this new request gets its own review."}}
 {{end}}
 
+{{if $d.Next}}
+  {{template "_notice" dict "Tone" "info" "Title" "A newer release of a migrated app"
+      "Body" "The app and target are filled in from the earlier request. Choose the release to send; the one already sent is marked. This new request gets its own review."}}
+{{end}}
+
 {{if or $d.Promote $d.PromoteWhy}}
 {{if $d.PromoteWhy}}
   {{template "_notice" dict "Tone" "attention" "Title" "This can’t be promoted" "Body" $d.PromoteWhy}}
@@ -107,7 +112,7 @@
            it — a different app has different releases, and carrying an id
            across would preselect nothing or, worse, something. */}}
       <div id="releases" hx-trigger="load" hx-include="#app"
-           hx-get="{{url "/releases"}}{{if $d.SelectedDeployment}}?want={{$d.SelectedDeployment}}{{if $d.Again}}&amp;again=1{{end}}{{end}}">
+           hx-get="{{url "/releases"}}?want={{$d.SelectedDeployment}}{{if $d.Again}}&amp;again=1{{end}}{{if $d.Sent}}&amp;sent={{$d.Sent}}{{end}}">
         <p class="hint">Pick an app first.</p>
       </div>
     </div>
@@ -166,6 +171,10 @@
   {{template "_notice" dict "Tone" "attention" "Title" (printf "The newest build, %s, was refused" .SHA)
       "Body" (printf "The source’s dependency policy refused it, so it isn’t on this list. %s" .Reason)}}
 {{end}}
+{{if .NoNewer}}
+  {{template "_notice" dict "Tone" "attention" "Title" "Nothing newer yet"
+      "Body" "The release serving now is the one already sent. Deploy the new version of the app on this install first, then choose it here."}}
+{{end}}
 {{if .Gone}}
   {{template "_notice" dict "Tone" "attention" "Title" "That release is no longer available"
       "Body" (printf "The release %s has been removed from this install. Choose one from the list below." (or (and .Again "from the earlier request") "suggested"))}}
@@ -176,12 +185,13 @@
   {{range $i, $r := .Rows}}
     <tr>
       <td style="width:28px"><input type="radio" name="deployment_id" value="{{$r.ID}}" required
-          {{if $r.Wanted}}checked{{else if and $r.Current (not $.WantedAny)}}checked{{end}} style="width:auto"></td>
+          {{if $r.Wanted}}checked{{else if and $r.Current (not $.WantedAny) (not $r.Sent)}}checked{{end}} style="width:auto"></td>
       <td>
         {{$r.Label}}
         {{if $r.Current}}<span class="chip ok">Serving now</span>{{end}}
         {{/* The preselected row needs a label only when it isn't the serving one. */}}
         {{if and $r.Wanted (not $r.Current)}}<span class="chip info">{{if $.Again}}From the earlier request{{else}}Suggested{{end}}</span>{{end}}
+        {{if $r.Sent}}<span class="chip neutral">Already sent</span>{{end}}
       </td>
       <td class="drop-md">
         {{if $r.Verdict}}{{template "_chip" $r.Verdict}}

@@ -167,6 +167,12 @@ type NewRequestData struct {
 	// Again names the request this one was prefilled from, so the page can say
 	// so rather than appearing to have remembered something.
 	Again string
+	// Next names the deployed request a "migrate a newer release" link came
+	// from, and Sent the release that request sent. The form carries the app
+	// and the target and leaves the release to choose; the picker marks Sent
+	// so nobody sends the same bytes twice thinking they were newer.
+	Next string
+	Sent string
 	// ReviewOff is the Settings switch: a request is approved as it is raised.
 	ReviewOff bool
 
@@ -249,6 +255,8 @@ func (c *Console) handleNewRequestForm(w http.ResponseWriter, r *http.Request) {
 		DestName:           q.Get("name"),
 		DestVisibility:     q.Get("visibility"),
 		Again:              q.Get("again"),
+		Next:               q.Get("next"),
+		Sent:               q.Get("sent"),
 		ReviewOff:          c.reviewOff(r.Context()),
 	}
 	// Every one of those is a *suggestion in a form field*, and none of them is
@@ -326,6 +334,9 @@ func (c *Console) handleReleasePicker(w http.ResponseWriter, r *http.Request) {
 	// A release is named either by "raise it again" (again set) or by the
 	// assistant's prepared form (not), and the picker says which.
 	again := r.URL.Query().Get("again") != ""
+	// The release a "migrate a newer release" link says is already there. It
+	// is marked and never preselected: the point of that link is a different one.
+	sent := r.URL.Query().Get("sent")
 	source, err := c.store.SourceTarget(r.Context())
 	if err != nil || source == nil {
 		c.render.fragment(w, "new", "releases", map[string]any{
@@ -350,7 +361,7 @@ func (c *Console) handleReleasePicker(w http.ResponseWriter, r *http.Request) {
 	rep, _ := p.Dependencies(r.Context(), appID)
 
 	var rows []ReleaseRow
-	found := false
+	found, noNewer := false, false
 	for _, d := range deploys {
 		if d.Status != "success" {
 			continue
@@ -363,6 +374,11 @@ func (c *Console) handleReleasePicker(w http.ResponseWriter, r *http.Request) {
 		}
 		if want != "" && d.ID == want {
 			item.Wanted, found = true, true
+		}
+		if sent != "" && d.ID == sent {
+			item.Sent = true
+			// Nothing newer has been deployed here than what is already there.
+			noNewer = noNewer || d.Current
 		}
 		rows = append(rows, item)
 		if len(rows) >= 25 {
@@ -377,6 +393,10 @@ func (c *Console) handleReleasePicker(w http.ResponseWriter, r *http.Request) {
 		// copied, or nothing found, the current release keeps it as before.
 		"WantedAny": found,
 		"Again":     again,
+		// Sent says the picker came from "migrate a newer release", and
+		// NoNewer that the release serving here is the one already sent.
+		"Sent":    sent != "",
+		"NoNewer": noNewer,
 		// Said out loud rather than passed over: somebody followed a link
 		// offering to send the same release again and it is not on the list.
 		"Gone": want != "" && !found,

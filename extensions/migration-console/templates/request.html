@@ -282,8 +282,8 @@
           {{if .BundleSHA256}}<div class="mono xs muted sub">sha256 {{short 16 .BundleSHA256}}…</div>{{end}}</dd>{{end}}
         {{with $d.Kept}}<dt>Kept for promotion</dt><dd class="small">{{bytes .Size}}
           <div class="xs muted sub">{{if .SBOM}}with its package list{{else}}package list not recorded yet{{end}}</div></dd>{{end}}
-        {{if $d.BundleSHA256}}<dt>Sent</dt><dd class="mono xs">{{short 16 $d.BundleSHA256}}…
-          <div class="xs muted sub">{{bytes $d.BundleBytes}}</div></dd>{{end}}
+        {{if $d.BundleSHA256}}<dt>Files sent</dt><dd class="small">{{bytes $d.BundleBytes}}
+          <div class="mono xs muted sub" title="The SHA-256 fingerprint of the bundle sent to the target. A promotion of this request sends the same fingerprint.">sha256 {{short 16 $d.BundleSHA256}}…</div></dd>{{end}}
       </dl>
     </div>
   </div>
@@ -416,7 +416,8 @@
     <div class="small">{{.DestinationSlug}} is serving this release{{if .Target}} on {{.Target.Label}}{{end}}.
       {{with .Target}}{{with .AppURL $.DestinationSlug}}<div><a href="{{.}}" target="_blank" rel="noopener">Open {{$.DestinationSlug}} on {{$.Target.Label}} ↗</a>
         <span class="mono xs muted">{{.}}</span></div>{{end}}{{end}}
-      {{if .BundleSHA256}}<div class="mono xs muted">sha256 {{short 16 .BundleSHA256}}…</div>{{end}}</div>
+      {{if .BundleSHA256}}<div class="mono xs muted">sha256 {{short 16 .BundleSHA256}}…</div>{{end}}
+      {{template "newer" .}}</div>
   </div></div>
 {{else if eq .Status "failed"}}
   <div class="card"><div class="body waiting">
@@ -475,6 +476,21 @@
   <a class="btn small" href="{{url "/requests/new"}}?again={{.ID}}&amp;app={{.SourceAppID}}&amp;deployment={{.SourceDeploymentID}}&amp;target={{.TargetID}}&amp;slug={{.DestinationSlug}}&amp;name={{.DestinationName}}&amp;visibility={{.DestinationVisibility}}&amp;reason={{.Reason}}&amp;note={{.Note}}">Raise the same request again →</a>
   {{end}}
 </p>
+{{end}}
+
+{{/* "Migrate a newer release", on a deployed request: the next version of the
+     same app, to the same place. Like "raise it again" it is a prefilled link
+     and the new request is new; unlike it, the release is left to choose —
+     the one this request sent is marked, never preselected. A promotion's
+     newer release starts where its chain began, because a gated target takes
+     nothing directly. */}}
+{{define "newer"}}
+{{with .Newer}}
+<p style="margin-top:10px">
+  <a class="btn small" href="{{url "/requests/new"}}?next={{$.ID}}&amp;app={{$.SourceAppID}}&amp;target={{.TargetID}}&amp;sent={{$.SourceDeploymentID}}">Migrate a newer release →</a>
+  {{if .Via}}<span class="hint">It goes to {{.Via}} first and is promoted from there.</span>{{end}}
+</p>
+{{end}}
 {{end}}
 
 {{define "note"}}

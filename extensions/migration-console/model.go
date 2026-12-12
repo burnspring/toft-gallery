@@ -205,6 +205,9 @@ type ReleaseRow struct {
 	// preselects the row instead of the one serving now — the point of raising
 	// it again is usually that the same bytes are still the ones wanted.
 	Wanted bool
+	// Sent is the release a "migrate a newer release" link says the earlier
+	// request already sent: marked, and never preselected.
+	Sent bool
 }
 
 type RequestViewer struct {
