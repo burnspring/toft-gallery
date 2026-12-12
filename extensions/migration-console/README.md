@@ -126,7 +126,7 @@ Then four steps, each an ordinary administrator action:
    platform still decides who is signed in, and this app still refuses anybody
    its own roster does not name.
 3. **Add this install as the source.** Create a deploy key here with the
-   **Read** scope and paste it in under Setup → Targets. Read-scoped on purpose:
+   **Read** scope and paste it in under Setup → Source and targets. Read-scoped on purpose:
    the credential the console holds on the install it runs on can pull a release
    and cannot deploy anything. It asks for no address: the console uses the
    one Toft gives this app for itself — usually loopback or a cluster-internal
@@ -148,7 +148,7 @@ says why. Turning it off or on is recorded in the history. With scanning on,
 review off still waits for the scan; marking it ready approves it.
 
 **Trying it on one install.** A target may be this same install: under
-Setup → Targets choose *This install, as a target* and paste a **Deploy**-scope
+Setup → Source and targets choose *This install, as a target* and paste a **Deploy**-scope
 key created here, beside the read-scoped source. Neither asks for an address —
 the console uses the one Toft gave it. A migration to it lands as a second
 app named after the target — `orders` to a target labelled *Test* becomes
@@ -169,7 +169,7 @@ the install, and the Setup page says so when Toft refuses to start it.
 A mail about a migration names the app, the install it came from, the target,
 the release and the request, and links to the app on the target once it exists.
 
-For **staged promotion**, edit the later target under Setup → Targets and choose
+For **staged promotion**, edit the later target under Setup → Source and targets and choose
 *Takes releases from* the earlier one. Locked dependencies and build parity
 read each install's SBOM, and an install records a package list only with its
 **dependency policy on, with scanning on deploy** — on both. With it off, the

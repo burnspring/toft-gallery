@@ -473,3 +473,6 @@ th.pick, td.pick { width: 1px; min-width: 0; white-space: nowrap; }
 label.plain { display: inline; font-weight: inherit; margin: 0; }
 .spaced { margin-top: 6px; }
 .push-right { margin-left: auto; }
+ul.routes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+ul.routes li { border: 1px solid var(--neutral-border); border-radius: 999px; padding: 3px 12px; font-weight: 600; font-size: 13px; background: var(--neutral-surface); }
+.rowactions.nowrap { flex-wrap: nowrap; }

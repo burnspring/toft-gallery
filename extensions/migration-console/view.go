@@ -218,13 +218,13 @@ func (c *Console) setupSteps(ctx context.Context, caller Caller, caps map[string
 		{
 			Title: "Add this install as the source",
 			Body: "Create a deploy key on this install with the Read scope (Admin → Deploy keys) and " +
-				"add it under Setup → Targets. The console only reads releases with it.",
+				"add it under Setup → Source and targets. The console only reads releases with it.",
 			Done: source != nil,
 		},
 		{
 			Title: "Add a target",
 			Body: "An administrator on the other install creates a deploy key with the Deploy scope " +
-				"there; add it under Setup → Targets. To try the console first, add this install as " +
+				"there; add it under Setup → Source and targets. To try the console first, add this install as " +
 				"a target, with a Deploy-scope key created here.",
 			Done: pushTargets > 0,
 		},

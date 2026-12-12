@@ -231,7 +231,7 @@ type NewRequestData struct {
 func (c *Console) raisableApps(ctx context.Context, caller Caller) ([]App, map[string]bool, error) {
 	source, err := c.store.SourceTarget(ctx)
 	if err != nil || source == nil {
-		return nil, nil, fmt.Errorf("this install hasn’t been added as the source yet; an editor adds it under Setup → Targets")
+		return nil, nil, fmt.Errorf("this install hasn’t been added as the source yet; an editor adds it under Setup → Source and targets")
 	}
 	p, err := c.platformFor(source)
 	if err != nil {

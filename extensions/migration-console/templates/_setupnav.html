@@ -5,7 +5,7 @@
 <nav class="filterbar" aria-label="Setup">
   <a href="{{url "/health"}}" {{if eq .Nav "health"}}aria-current="page"{{end}}>Overview</a>
   {{if .Caller.Editor}}
-  <a href="{{url "/targets"}}" {{if eq .Nav "targets"}}aria-current="page"{{end}}>Targets</a>
+  <a href="{{url "/targets"}}" {{if eq .Nav "targets"}}aria-current="page"{{end}}>Source and targets</a>
   <a href="{{url "/reviewers"}}" {{if eq .Nav "reviewers"}}aria-current="page"{{end}}>Reviewers</a>
   <a href="{{url "/scanners"}}" {{if eq .Nav "scanners"}}aria-current="page"{{end}}>Scanning team</a>
   {{end}}

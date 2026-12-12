@@ -58,8 +58,10 @@ type TargetsData struct {
 	// (TOFT_API_URL) — what the source row should say, offered so nobody has to
 	// work out how an app reaches the install it runs on.
 	OwnAddress string
-	// Chains is every promotion chain read from the top, "Stage → Prod".
-	Chains []string
+	// Routes is every way a release travels, read from the source: one per
+	// last stop, "Source → Stage → Prod", and a target nothing follows on its
+	// own, "Source → Sandbox".
+	Routes []string
 }
 
 func (c *Console) handleTargets(w http.ResponseWriter, r *http.Request) {
@@ -79,12 +81,21 @@ func (c *Console) handleTargets(w http.ResponseWriter, r *http.Request) {
 		if t.Kind == TargetKindSource {
 			s := t
 			data.Source = &s
-			continue
 		}
-		data.Targets = append(data.Targets, t)
-		// A chain is printed once, from its last link.
-		if t.Gated() && !required[t.ID] {
-			data.Chains = append(data.Chains, chainOf(all, t))
+	}
+	from := "The source"
+	if data.Source != nil {
+		from = data.Source.Label
+	}
+	data.Targets = routeOrder(all)
+	for _, t := range data.Targets {
+		// A route is printed once, from its last stop.
+		if !required[t.ID] {
+			chain := t.Label
+			if t.Gated() {
+				chain = chainOf(all, t)
+			}
+			data.Routes = append(data.Routes, from+" → "+chain)
 		}
 	}
 	for i := range data.Targets {
@@ -114,12 +125,53 @@ func (c *Console) handleTargets(w http.ResponseWriter, r *http.Request) {
 	settings, _ := c.store.Settings(ctx)
 	data.Ranges = settings[SettingPrivateRangesOK]
 
-	v := c.view(r, "Targets", "targets", caller, data)
+	v := c.view(r, "Source and targets", "targets", caller, data)
 	v.Setup = c.setupSteps(ctx, caller, v.Caps)
 	c.render.page(w, http.StatusOK, "targets", v)
 }
 
 // labelTargets fills in each row's RequiresLabel from the others.
+// routeOrder is the targets in the order a release reaches them: each target
+// that takes releases from the source, followed by the targets after it.
+func routeOrder(all []Target) []Target {
+	next := map[string][]Target{}
+	ids := map[string]bool{}
+	for _, t := range all {
+		if t.Kind == TargetKindTarget {
+			ids[t.ID] = true
+		}
+	}
+	for _, t := range all {
+		if t.Kind != TargetKindTarget {
+			continue
+		}
+		up := t.RequiresTargetID
+		if !ids[up] {
+			up = "" // the source, or a target since removed
+		}
+		next[up] = append(next[up], t)
+	}
+	var out []Target
+	seen := map[string]bool{}
+	var walk func(id string)
+	walk = func(id string) {
+		for _, t := range next[id] {
+			if !seen[t.ID] {
+				seen[t.ID] = true
+				out = append(out, t)
+				walk(t.ID)
+			}
+		}
+	}
+	walk("")
+	for _, t := range all { // a cycle the form refused but the table holds
+		if t.Kind == TargetKindTarget && !seen[t.ID] {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 func labelTargets(all []Target) {
 	labels := map[string]string{}
 	for _, t := range all {
