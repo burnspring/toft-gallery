@@ -50,6 +50,22 @@ func ownAddress(raw, apiURL string, allowedRanges []string) (string, error) {
 	return validateTargetURL(raw, allowedRanges)
 }
 
+// targetAddress is the address a saved row gets. The source and a target on
+// this install ("self") take the address Toft gave this app, whatever the form
+// carried — the console knows it, so it does not ask; another install's is the
+// one typed, held to validateTargetURL.
+func targetAddress(choice, raw, apiURL string, allowedRanges []string) (string, error) {
+	if choice == TargetKindSource || choice == "self" {
+		if own := ownOrigin(apiURL); own != "" {
+			return own, nil
+		}
+		if strings.TrimSpace(raw) == "" {
+			return "", fmt.Errorf("Toft didn’t give this app its own address; choose “Another install” and enter this install’s address")
+		}
+	}
+	return ownAddress(raw, apiURL, allowedRanges)
+}
+
 // sameInstall reports whether a target is the install the source row names.
 func sameInstall(target, source *Target) bool {
 	return target != nil && source != nil &&

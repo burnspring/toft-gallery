@@ -98,17 +98,17 @@ Then four steps, each an ordinary administrator action:
 3. **Add this install as the source.** Mint a deploy key here with the
    **read** scope and paste it in on the Targets page. Read-scoped on purpose:
    the credential the console holds on the install it runs on can pull a release
-   and cannot deploy anything. For the address, use the one the Targets page
-   shows — the address Toft gives this app for itself. It is usually loopback or
-   a cluster-internal name, and it is accepted as it is, without allowing a
-   private range, because Toft named it rather than somebody typing it.
+   and cannot deploy anything. It asks for no address: the console uses the
+   one Toft gives this app for itself — usually loopback or a cluster-internal
+   name, accepted as it is because Toft named it rather than somebody typing it.
 4. **Add a target.** An administrator on the other install mints a
    **deploy**-scoped key there and gives it to you. No credential moves between
    installs on its own.
 
-**Trying it on one install.** A target may be this same install: add it on
-the Targets page with this install's own address and a **deploy**-scoped key
-minted here, beside the read-scoped source. A migration to it lands as a second
+**Trying it on one install.** A target may be this same install: on the
+Targets page choose *This install, as a target* and paste a **deploy**-scoped
+key minted here, beside the read-scoped source. Neither asks for an address —
+the console uses the one Toft gave it. A migration to it lands as a second
 app named after the target — `orders` to a target labelled *Test* becomes
 `orders-test` — because the source app already holds its own name. Everything
 else behaves as it would between two installs.

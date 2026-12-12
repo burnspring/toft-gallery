@@ -103,3 +103,23 @@ func TestSameInstallTarget(t *testing.T) {
 		t.Fatalf("got %q (%d)", got, len(got))
 	}
 }
+
+// The source and a target on this install never ask for an address: they take
+// the one Toft gave the app, whatever the form carried.
+func TestThisInstallNeedsNoAddress(t *testing.T) {
+	own := "http://127.0.0.1:8080"
+	for _, choice := range []string{TargetKindSource, "self"} {
+		if got, err := targetAddress(choice, "", own+"/", nil); err != nil || got != own {
+			t.Errorf("%s with no address: %q, %v", choice, got, err)
+		}
+		if got, _ := targetAddress(choice, "https://elsewhere.example.com", own, nil); got != own {
+			t.Errorf("%s took the typed address %q over its own", choice, got)
+		}
+		if _, err := targetAddress(choice, "", "", nil); err == nil {
+			t.Errorf("%s with no address of its own and none typed was accepted", choice)
+		}
+	}
+	if _, err := targetAddress(TargetKindTarget, "", own, nil); err == nil {
+		t.Error("another install with no address was accepted")
+	}
+}

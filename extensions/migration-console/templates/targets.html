@@ -51,23 +51,45 @@
         <div class="field">
           <label for="kind">Type</label>
           <select id="kind" name="kind">
-            <option value="target" {{if $e}}{{if eq $e.Kind "target"}}selected{{end}}{{end}}>A target to deploy to</option>
-            <option value="source" {{if $e}}{{if eq $e.Kind "source"}}selected{{end}}{{else if not $d.Source}}selected{{end}}>This install (the source)</option>
+            <option value="source" {{if $e}}{{if eq $e.Kind "source"}}selected{{end}}{{else if not $d.Source}}selected{{end}}>This install, as the source</option>
+            <option value="target" {{if $e}}{{if and (eq $e.Kind "target") (not $e.ThisInstall)}}selected{{end}}{{else if $d.Source}}selected{{end}}>Another install, as a target</option>
+            {{if $d.OwnAddress}}
+            <option value="self" {{if $e}}{{if $e.ThisInstall}}selected{{end}}{{end}}>This install, as a target (to try it out)</option>
+            {{end}}
           </select>
         </div>
         <div class="field"><label for="label">Label</label>
-          <input id="label" name="label" required placeholder="Production" value="{{if $e}}{{$e.Label}}{{end}}">
+          <input id="label" name="label" required placeholder="Production, or Test" value="{{if $e}}{{$e.Label}}{{end}}">
           <p class="hint">Name it after the environment, not the machine.</p></div>
       </div>
-      <div class="field"><label for="base">Address</label>
-        <input id="base" name="base_url" type="url" required placeholder="https://toft.example.com" value="{{if $e}}{{$e.BaseURL}}{{end}}">
+      {{/* Asked for only when it is another install: this install's own address
+           is the one Toft gave the app, and the server fills it in. */}}
+      <div class="field" id="basefield"><label for="base">Address</label>
+        <input id="base" name="base_url" type="url" placeholder="https://toft.example.com" value="{{if $e}}{{if not $e.ThisInstall}}{{if ne $e.Kind "source"}}{{$e.BaseURL}}{{end}}{{end}}{{end}}">
         <p class="hint">HTTPS, with no credentials in the URL. Private addresses need their range
-           allowed in Settings.{{if $d.OwnAddress}} This install’s own address, <code>{{$d.OwnAddress}}</code>,
-           is always accepted — as the source, or as a target to try the console out on; an app migrated
-           to it gets the target’s label on the end of its name.{{end}}</p></div>
+           allowed in Settings.</p></div>
+      {{if $d.OwnAddress}}
+      <p class="hint" id="selfhint">Uses this install’s own address, <code>{{$d.OwnAddress}}</code>.
+         An app migrated to a target on this install lands beside the original, with the target’s
+         label on the end of its name.</p>
+      {{end}}
+      <script>
+      (function () {
+        var k = document.getElementById('kind'), f = document.getElementById('basefield'),
+            b = document.getElementById('base'), h = document.getElementById('selfhint');
+        if (!k || !f || !b) return;
+        function sync() {
+          var other = k.value === 'target' || !h;
+          f.hidden = !other; b.required = other;
+          if (h) h.hidden = other;
+        }
+        k.addEventListener('change', sync); sync();
+      })();
+      </script>
       <div class="field"><label for="key">Deploy key</label>
         <input id="key" name="deploy_key" type="password" placeholder="toftd_…" autocomplete="off">
-        <p class="hint">Only its prefix is shown after saving.
+        <p class="hint">Read-scoped for the source, deploy-scoped for a target — minted on that
+           install under Admin → Deploy keys. Only its prefix is shown after saving.
            {{if $e}}Leave blank to keep the stored key ({{$e.KeyPrefix}}…), or enter a new one to
            replace it.{{else}}When editing, leave blank to keep the stored key.{{end}}</p></div>
       <details class="more" {{if $e}}{{if or $e.DefaultOwnerGroupID $e.RequiresTargetID $e.RequiresLockfile $e.FastTrack}}open{{end}}{{end}}>

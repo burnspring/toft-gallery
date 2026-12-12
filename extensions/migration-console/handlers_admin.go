@@ -92,6 +92,9 @@ func (c *Console) handleTargets(w http.ResponseWriter, r *http.Request) {
 	}
 	if id := r.URL.Query().Get("edit"); id != "" {
 		data.Editing, _ = c.store.GetTarget(ctx, id)
+		if data.Editing != nil && data.Editing.Kind == TargetKindTarget {
+			data.Editing.ThisInstall = sameInstall(data.Editing, data.Source)
+		}
 		if data.Editing != nil {
 			for _, t := range data.Targets {
 				if t.ID == data.Editing.ID {
@@ -137,9 +140,13 @@ func (c *Console) handleSaveTarget(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	_ = r.ParseForm()
 
-	kind := trimForm(r, "kind")
-	if kind != TargetKindSource {
-		kind = TargetKindTarget
+	// Three choices on the form and two kinds in the table: "self" is a target
+	// on this install, and it and the source take this install's own address
+	// rather than asking for one — the console already knows it.
+	choice := trimForm(r, "kind")
+	kind := TargetKindTarget
+	if choice == TargetKindSource {
+		kind = TargetKindSource
 	}
 	label := trimForm(r, "label")
 	if label == "" {
@@ -149,7 +156,7 @@ func (c *Console) handleSaveTarget(w http.ResponseWriter, r *http.Request) {
 	}
 	settings, _ := c.store.Settings(ctx)
 	ranges := strings.Split(settings[SettingPrivateRangesOK], ",")
-	base, err := ownAddress(trimForm(r, "base_url"), c.cfg.APIURL, ranges)
+	base, err := targetAddress(choice, trimForm(r, "base_url"), c.cfg.APIURL, ranges)
 	if err != nil {
 		c.refuse(w, r, caller, http.StatusUnprocessableEntity, "That address can’t be used", err.Error())
 		return
