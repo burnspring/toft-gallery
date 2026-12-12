@@ -186,10 +186,10 @@
         "approvals",
         "go"
       ],
-      "version": "1.6.0",
+      "version": "1.7.0",
       "min_platform_version": "0.7.0",
       "repo_url": "https://github.com/burnspring/toft-gallery",
-      "ref": "migration-console/v1.6.0",
+      "ref": "migration-console/v1.7.0",
       "path": "extensions/migration-console",
       "source_url": "https://github.com/burnspring/toft-gallery/tree/main/extensions/migration-console",
       "suggested_slug": "migration-console",
