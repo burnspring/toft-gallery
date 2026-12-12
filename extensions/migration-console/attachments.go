@@ -132,10 +132,16 @@ func (c *Console) handleAddRequestAttachment(w http.ResponseWriter, r *http.Requ
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	// Awaiting its scan, the page's "Mark ready for review" depends on what is
+	// attached, so the whole page reloads rather than this block alone.
+	if req.Status == StatusScanning {
+		w.Header().Set("HX-Refresh", "true")
+	}
 	list, _ := c.store.RequestAttachments(r.Context(), req.ID)
 	appList, _ := c.store.AppAttachments(r.Context(), req.SourceAppID)
 	c.render.fragment(w, "request", "attachments", RequestData{
-		Request: *req, Attachments: list, AppAttach: appList, Viewers: viewers, MayEdit: true})
+		Request: *req, Attachments: list, AppAttach: appList, Viewers: viewers, MayEdit: true,
+		Me: caller.ID(), MeEditor: caller.Editor})
 }
 
 // handleAddAppAttachment: the standing paperwork every request for this app
@@ -274,6 +280,12 @@ func (c *Console) handleDeleteAttachment(w http.ResponseWriter, r *http.Request)
 			http.Error(w, "This request has been decided, so its documents can’t be removed.", http.StatusConflict)
 			return
 		}
+		// The reports a scan was marked ready on stay with the request: a
+		// reviewer must not approve a "scanned" request whose evidence left.
+		if req != nil && req.ScannedByID != "" {
+			http.Error(w, "The scan was marked ready with these documents, so they can’t be removed.", http.StatusConflict)
+			return
+		}
 	}
 	if err := c.store.DeleteAttachment(r.Context(), a.ID, Event{
 		Action: "attachment.removed", ActorID: caller.ID(), ActorName: caller.Name(),
@@ -286,8 +298,12 @@ func (c *Console) handleDeleteAttachment(w http.ResponseWriter, r *http.Request)
 		list, _ := c.store.RequestAttachments(r.Context(), a.RequestID)
 		appList, _ := c.store.AppAttachments(r.Context(), a.SourceAppID)
 		viewers, _ := c.store.ListRequestViewers(r.Context(), a.RequestID)
+		if req.Status == StatusScanning {
+			w.Header().Set("HX-Refresh", "true")
+		}
 		c.render.fragment(w, "request", "attachments", RequestData{
-			Request: *req, Attachments: list, AppAttach: appList, Viewers: viewers, MayEdit: true})
+			Request: *req, Attachments: list, AppAttach: appList, Viewers: viewers, MayEdit: true,
+			Me: caller.ID(), MeEditor: caller.Editor})
 		return
 	}
 	list, _ := c.store.AppAttachments(r.Context(), a.SourceAppID)

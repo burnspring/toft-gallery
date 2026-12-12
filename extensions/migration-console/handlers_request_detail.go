@@ -17,6 +17,11 @@ import (
 // pointless for.
 type RequestData struct {
 	Request
+	// Me and MeEditor decide whose documents show a Remove button: the
+	// uploader's own, or any for a console editor — the rule the delete
+	// handler enforces.
+	Me                 string
+	MeEditor           bool
 	Target             *Target
 	Link               *Link
 	Events             []Event
@@ -144,7 +149,7 @@ func (c *Console) handleRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	data := RequestData{Request: *req, Viewers: viewers}
+	data := RequestData{Request: *req, Viewers: viewers, Me: caller.ID(), MeEditor: caller.Editor}
 	data.Target, _ = c.store.GetTarget(ctx, req.TargetID)
 	if req.Status == StatusDeployed {
 		c.withAppsURL(ctx, data.Target)
@@ -329,7 +334,7 @@ func (c *Console) handleScanReady(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	moved, err := c.store.SetStatusIf(ctx, req.ID, StatusScanning, StatusSubmitted, Event{
-		Action: "scan.passed", ActorID: caller.ID(), ActorName: caller.Name(),
+		Action: "scan.ready", ActorID: caller.ID(), ActorName: caller.Name(),
 		RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID,
 		Detail: detail}, map[string]any{
 		"scanned_by_id": caller.ID(), "scanned_by_name": caller.Name(),
@@ -948,7 +953,7 @@ func (c *Console) handleRequestNote(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This request has been decided, so its note can’t be changed.", http.StatusConflict)
 		return
 	}
-	if !(req.RequesterID == caller.ID() || caller.Reviewer || caller.Editor || isViewer(viewers, caller.ID())) {
+	if !(req.RequesterID == caller.ID() || caller.Reviewer || caller.Scanner || caller.Editor || isViewer(viewers, caller.ID())) {
 		http.Error(w, "You don’t have permission to do that.", http.StatusForbidden)
 		return
 	}

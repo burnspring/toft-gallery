@@ -22,8 +22,13 @@
 {{end}}
 
 {{if $d.Next}}
+  {{if $d.NextFailed}}
+  {{template "_notice" dict "Tone" "info" "Title" "A fixed release"
+      "Body" (printf "The app and target are filled in from request #%d, which failed its security scan. Choose a newer release with the fix; the one that failed is marked and can’t be chosen. This new request is scanned and reviewed again." $d.NextSeq)}}
+  {{else}}
   {{template "_notice" dict "Tone" "info" "Title" "A newer release of a migrated app"
       "Body" "The app and target are filled in from the earlier request. Choose the release to send; the earlier request’s release is marked. This new request gets its own review."}}
+  {{end}}
 {{end}}
 
 {{if or $d.Promote $d.PromoteWhy}}
@@ -114,7 +119,7 @@
            it — a different app has different releases, and carrying an id
            across would preselect nothing or, worse, something. */}}
       <div id="releases" hx-trigger="load" hx-include="#app"
-           hx-get="{{url "/releases"}}?want={{$d.SelectedDeployment}}{{if $d.Again}}&amp;again=1{{end}}{{if $d.Sent}}&amp;sent={{$d.Sent}}{{end}}">
+           hx-get="{{url "/releases"}}?want={{$d.SelectedDeployment}}{{if $d.Again}}&amp;again=1{{end}}{{if $d.Sent}}&amp;sent={{$d.Sent}}{{if $d.NextFailed}}&amp;failed=1{{end}}{{end}}">
         <p class="hint">Pick an app first.</p>
       </div>
     </div>
@@ -175,25 +180,26 @@
 {{end}}
 {{if .NoNewer}}
   {{template "_notice" dict "Tone" "attention" "Title" "Nothing newer yet"
-      "Body" "The release serving now is the one the earlier request named. Deploy the new version of the app on this install first, then choose it here."}}
+      "Body" (printf "The release serving now is the one the earlier request %s. Deploy the new version of the app on this install first, then choose it here." (or (and .Failed "named, which failed its scan") "named"))}}
 {{end}}
 {{if .Gone}}
   {{template "_notice" dict "Tone" "attention" "Title" "That release is no longer available"
       "Body" (printf "The release %s has been removed from this install. Choose one from the list below." (or (and .Again "from the earlier request") "suggested"))}}
 {{end}}
 <div class="card flat"><div class="tablewrap"><table>
-  <thead><tr><th></th><th>Release</th><th class="drop-md">Dependencies</th></tr></thead>
+  <thead><tr><th class="pick"><span class="sr">Choose</span></th><th>Release</th><th class="drop-md">Dependencies</th></tr></thead>
   <tbody>
   {{range $i, $r := .Rows}}
     <tr>
-      <td style="width:28px"><input type="radio" name="deployment_id" value="{{$r.ID}}" required
-          {{if $r.Wanted}}checked{{else if and $r.Current (not $.WantedAny) (not $r.Sent)}}checked{{end}} style="width:auto"></td>
+      <td class="pick"><input type="radio" id="rel-{{$r.ID}}" name="deployment_id" value="{{$r.ID}}" required
+          {{if and $r.Sent $.Failed}}disabled{{else if $r.Wanted}}checked{{else if and $r.Current (not $.WantedAny) (not $r.Sent) (not $r.OpenSeq)}}checked{{end}} style="width:auto"></td>
       <td>
-        {{$r.Label}}
+        <label class="plain" for="rel-{{$r.ID}}">{{$r.Label}}</label>
         {{if $r.Current}}<span class="chip ok">Serving now</span>{{end}}
         {{/* The preselected row needs a label only when it isn't the serving one. */}}
         {{if and $r.Wanted (not $r.Current)}}<span class="chip info">{{if $.Again}}From the earlier request{{else}}Suggested{{end}}</span>{{end}}
-        {{if $r.Sent}}<span class="chip neutral">Earlier request</span>{{end}}
+        {{if $r.Sent}}{{if $.Failed}}<span class="chip danger">Failed its scan</span>{{else}}<span class="chip neutral">Earlier request</span>{{end}}{{end}}
+        {{if $r.OpenSeq}}<span class="chip attention">In #{{$r.OpenSeq}} · {{label $r.OpenStatus}}</span>{{end}}
       </td>
       <td class="drop-md">
         {{if $r.Verdict}}{{template "_chip" $r.Verdict}}

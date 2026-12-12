@@ -16,6 +16,23 @@
      and an extension that needs a CDN to render its own buttons breaks the rule
      every optional capability in this product already keeps. */}}
 <script src="{{url "/static/htmx.min.js"}}" defer></script>
+{{/* A refused htmx action would otherwise do nothing at all: htmx swaps no
+     4xx or 5xx. Say what the server said, at the top of the page. */}}
+<script>
+document.addEventListener("htmx:responseError", function (e) {
+  var xhr = e.detail.xhr, msg = (xhr && xhr.responseText || "").trim();
+  if (!msg || msg.charAt(0) === "<") { msg = "That didn’t work (" + (xhr ? xhr.status : "no response") + "). Reload the page and try again."; }
+  var box = document.getElementById("htmx-error");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "htmx-error"; box.className = "notice danger"; box.setAttribute("role", "alert");
+    var main = document.getElementById("main");
+    main.insertBefore(box, main.firstChild);
+  }
+  box.textContent = msg;
+  box.scrollIntoView({block: "nearest"});
+});
+</script>
 </head>
 <body>
 

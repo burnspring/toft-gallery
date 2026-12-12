@@ -222,6 +222,10 @@ type ReleaseRow struct {
 	// Sent is the release a "migrate a newer release" link says the earlier
 	// request already sent: marked, and never preselected.
 	Sent bool
+	// OpenSeq and OpenStatus name an open request already carrying this
+	// release, so the picker neither preselects it nor lets it pass unsaid.
+	OpenSeq    int64
+	OpenStatus string
 }
 
 type RequestViewer struct {

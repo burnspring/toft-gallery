@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -203,5 +208,79 @@ func TestWithoutScanningRequestsGoStraightToReview(t *testing.T) {
 	}
 	if !hs.mailTo("A migration is waiting for review", "grace@example.com") {
 		t.Errorf("the reviewers weren't told: %q", hs.mails)
+	}
+}
+
+// The UI review's must-fixes, pinned: the scanning team can write the note it
+// is shown; an upload while awaiting the scan reloads the page so "Mark ready"
+// follows it; Remove is only drawn for whoever may remove; and the reports a
+// scan was marked ready on can't be taken away afterwards.
+func TestTheScanningTeamsPageDoesWhatItShows(t *testing.T) {
+	hs := scanning(t)
+	req := hs.raiseToStage(nil)
+
+	if w := hs.do("sam", RoleViewer, "POST", "/requests/"+req.ID+"/note", url.Values{"note": {"scanning tonight"}}); w.Code != http.StatusOK {
+		t.Fatalf("the scanning team's note was refused: %d %s", w.Code, w.Body.String())
+	}
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, _ := mw.CreateFormFile("file", "trivy.txt")
+	_, _ = fw.Write([]byte("no findings"))
+	_ = mw.Close()
+	r := httptest.NewRequest("POST", "/requests/"+req.ID+"/attachments", &body)
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	r.Header.Set("X-Toft-Role", roleBlob(RoleViewer))
+	r.Header.Set("X-Toft-Act-For", "sam")
+	w := httptest.NewRecorder()
+	hs.h.ServeHTTP(w, r)
+	if w.Code != http.StatusOK || w.Header().Get("HX-Refresh") != "true" {
+		t.Fatalf("an upload awaiting the scan: %d, HX-Refresh %q", w.Code, w.Header().Get("HX-Refresh"))
+	}
+
+	removeOffered := func(who string) bool {
+		return strings.Contains(hs.do(who, RoleViewer, "GET", "/requests/"+req.ID, nil).Body.String(), "/delete\"")
+	}
+	if !removeOffered("sam") || removeOffered("grace") {
+		t.Error("Remove is drawn for someone other than the uploader")
+	}
+
+	if w := hs.do("sam", RoleViewer, "POST", "/requests/"+req.ID+"/scan/ready", nil); w.Code != http.StatusSeeOther {
+		t.Fatalf("marking ready: %s", refusal(w))
+	}
+	if removeOffered("sam") {
+		t.Error("the scanner is offered to remove a report the scan was marked ready on")
+	}
+	atts, _ := hs.c.store.RequestAttachments(context.Background(), req.ID)
+	if w := hs.do("sam", RoleViewer, "POST", "/attachments/"+atts[0].ID+"/delete", nil); w.Code != http.StatusConflict {
+		t.Fatalf("a report was removed after the scan was marked ready: %d", w.Code)
+	}
+	if page := hs.do("grace", RoleViewer, "GET", "/requests/"+req.ID, nil).Body.String(); !strings.Contains(page, "Marked ready without a summary") {
+		t.Error("with no summary the reviewer sees nothing of the scan")
+	}
+}
+
+// After a failed scan the picker shows the failed release and won't offer it,
+// and a release another open request carries is named and not preselected.
+func TestThePickerMarksFailedAndInFlightReleases(t *testing.T) {
+	hs := scanning(t)
+	failed := hs.raiseToStage(nil)
+	hs.do("sam", RoleViewer, "POST", "/requests/"+failed.ID+"/scan/fail", url.Values{"reason": {"CVE"}})
+	dep := failed.SourceDeploymentID
+
+	form := hs.do("ada", RoleViewer, "GET", "/requests/new?next="+failed.ID+"&app=orders&target=t-stage&sent="+dep, nil).Body.String()
+	if !strings.Contains(form, "A fixed release") || !strings.Contains(form, "failed=1") {
+		t.Error("the form from a failed scan reads as a newer version of something migrated")
+	}
+	got := hs.do("ada", RoleViewer, "GET", "/releases?app_id=orders&sent="+dep+"&failed=1", nil).Body.String()
+	if !strings.Contains(got, "Failed its scan") || !regexp.MustCompile(`value="`+dep+`" required\s+disabled`).MatchString(got) {
+		t.Errorf("the failed release is offered again:\n%s", got)
+	}
+
+	hs.source.release("orders", "orders", "ada", []byte("PK release two"))
+	open := hs.raiseToStage(nil)
+	got = hs.do("ada", RoleViewer, "GET", "/releases?app_id=orders", nil).Body.String()
+	if !strings.Contains(got, fmt.Sprintf("In #%d · Awaiting scan", open.Seq)) || strings.Contains(got, "checked") {
+		t.Errorf("a release already in an open request is preselected or unmarked:\n%s", got)
 	}
 }

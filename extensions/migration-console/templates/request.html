@@ -45,6 +45,57 @@
          spinner. --- */}}
   {{template "progress" $d}}
 
+  {{/* --- The scanning team's two answers, first on the page while the request
+         waits for them, with the upload in the same card: the reports, then
+         ready — at least one document — or fail, which ends the request and
+         emails the requester. Any upload reloads the page, so the button and
+         the list here follow what is attached. --- */}}
+  {{if $d.MayScan}}
+  <div class="card">
+    <div class="cardhead"><h2>Security scan</h2></div>
+    <div class="body stack">
+      <p class="small">Scan release <span class="mono">{{relref $d.SourceReleaseLabel}}</span> of {{$d.SourceAppName}},
+         attach the reports, then mark it ready for review.</p>
+      {{if $d.Attachments}}
+      <div>
+        <div class="small"><strong>Attached to this request</strong></div>
+        <ul class="attachments">{{range $d.Attachments}}
+          <li><a class="name" href="{{url (printf "/attachments/%s" .ID)}}">{{.Filename}}</a>
+            <span class="muted xs">{{bytes .SizeBytes}} · {{.UploadedByName}} · {{ago .UploadedAt}}</span></li>{{end}}
+        </ul>
+      </div>
+      {{end}}
+      <form hx-post="{{url (printf "/requests/%s/attachments" $d.ID)}}" hx-encoding="multipart/form-data"
+            hx-target="#attachments" hx-swap="outerHTML" class="inline">
+        <label class="sr" for="scan-file">Scan report</label>
+        <input id="scan-file" type="file" name="file" required>
+        <button type="submit">Attach report</button>
+      </form>
+      <form method="post" action="{{url (printf "/requests/%s/scan/ready" $d.ID)}}" class="stack">
+        <div class="field">
+          <label for="scan-summary">Summary for the reviewer <span class="muted xs">Optional</span></label>
+          <textarea id="scan-summary" name="summary" placeholder="What was scanned, with which tools, and anything the reviewer should read first."></textarea>
+        </div>
+        <div class="inline"><button class="primary" type="submit" {{if not $d.Attachments}}disabled{{end}}>Mark ready for review</button>
+          {{if not $d.Attachments}}<span class="hint">Attach at least one report first.</span>{{end}}</div>
+      </form>
+      <details class="more">
+        <summary>Fail the scan…</summary>
+        <form method="post" action="{{url (printf "/requests/%s/scan/fail" $d.ID)}}" class="stack"
+              onsubmit="return confirm('Fail the scan? This ends the request and emails {{$d.RequesterName}}.')">
+          <div class="field">
+            <label for="scan-fail">What the scan found</label>
+            <textarea id="scan-fail" name="reason" required placeholder="Required. The requester is emailed this."></textarea>
+          </div>
+          <p class="hint">This ends the request. The requester fixes it in a newer release and raises a new one.</p>
+          <div><button class="danger" type="submit">Fail the scan</button></div>
+        </form>
+      </details>
+    </div>
+  </div>
+  {{end}}
+
+
   {{/* --- Where this release can go next. One line per target that takes
          releases from this one's, with the reason when it can't go yet. --- */}}
   {{if $d.Promotions}}
@@ -68,7 +119,7 @@
   <div class="card">
     <div class="cardhead"><h2>About this app</h2>
       <span class="muted xs" style="margin-left:auto">Last edited by {{$d.AppNote.UpdatedByName}}, {{ago $d.AppNote.UpdatedAt}}</span></div>
-    <div class="body"><div style="white-space:pre-wrap">{{$d.AppNote.Body}}</div>
+    <div class="body"><div class="prewrap">{{$d.AppNote.Body}}</div>
       <p class="hint"><a href="{{url (printf "/apps/%s" $d.SourceAppID)}}">Everything shipped from this app →</a></p>
     </div>
   </div>
@@ -94,7 +145,7 @@
                 <td>{{if eq .Kind "dependencies"}}{{if .Verdict}}{{template "_chip" .Verdict}}
                     {{else}}<span class="chip neutral">Not recorded</span>{{end}}
                     {{else}}{{template "_chip" .Status}}{{end}}</td>
-                <td class="drop-md small"><div style="white-space:pre-wrap">{{.Summary}}</div>
+                <td class="drop-md small"><div class="prewrap">{{.Summary}}</div>
                   {{if .Report}}<details><summary class="xs">Every difference</summary>
                     <pre class="xs" style="white-space:pre-wrap">{{.Report}}</pre></details>{{end}}
                   {{if $d.MayResolveChecks}}
@@ -128,48 +179,15 @@
   {{/* --- The decision, at the bottom. A reviewer who can approve without
          scrolling past the documents is a reviewer the documents were pointless
          for. --- */}}
-  {{/* --- The scanning team's two answers. Reports go under Notes and
-         documents, which they can add to; "ready" needs at least one there,
-         and "failed" ends the request with the reason the requester is sent. --- */}}
-  {{if $d.MayScan}}
-  <div class="card">
-    <div class="cardhead"><h2>Security scan</h2></div>
-    <div class="body stack">
-      <p class="small">Scan release <span class="mono">{{relref $d.SourceReleaseLabel}}</span> of {{$d.SourceAppName}},
-         attach the reports under <a href="#attachments">Notes and documents</a>, then mark it ready for review.</p>
-      {{if not $d.Attachments}}
-      <p class="hint">No documents are attached yet. Marking it ready needs at least one.</p>
-      {{end}}
-      <form method="post" action="{{url (printf "/requests/%s/scan/ready" $d.ID)}}" class="stack">
-        <div class="field">
-          <label for="scan-summary">Summary for the reviewer <span class="muted xs">Optional</span></label>
-          <textarea id="scan-summary" name="summary" placeholder="What was scanned, with which tools, and anything the reviewer should read first."></textarea>
-        </div>
-        <div><button class="primary" type="submit" {{if not $d.Attachments}}disabled{{end}}>Mark ready for review</button></div>
-      </form>
-      <details>
-        <summary class="btn">Fail the scan…</summary>
-        <form method="post" action="{{url (printf "/requests/%s/scan/fail" $d.ID)}}" class="stack" style="margin-top:8px">
-          <div class="field">
-            <label for="scan-fail">What the scan found</label>
-            <textarea id="scan-fail" name="reason" required placeholder="Required. The requester is emailed this."></textarea>
-          </div>
-          <p class="hint">This ends the request. The requester fixes it in a newer release and raises a new one.</p>
-          <div><button class="danger" type="submit">Fail the scan</button></div>
-        </form>
-      </details>
-    </div>
-  </div>
-  {{end}}
-
   {{/* What the scanning team said when it marked the request ready: the
        first thing a reviewer reads, so it sits above the decision. */}}
-  {{if and $d.ScanSummary (ne $d.Status "scan_failed")}}
+  {{if and $d.ScannedByName (ne $d.Status "scan_failed")}}
   <div class="card">
     <div class="cardhead"><h2>Security scan</h2>
       <span class="muted xs" style="margin-left:auto">Marked ready by {{$d.ScannedByName}}{{if $d.ScannedAt}}, {{whenp $d.ScannedAt}}{{end}}</span></div>
-    <div class="body"><div style="white-space:pre-wrap">{{$d.ScanSummary}}</div>
-      <p class="hint">The reports are under <a href="#attachments">Notes and documents</a>.</p></div>
+    <div class="body">{{if $d.ScanSummary}}<div class="prewrap">{{$d.ScanSummary}}</div>
+      {{else}}<p class="small">Marked ready without a summary.</p>{{end}}
+      <p class="hint">Read the reports under <a href="#attachments">Notes and documents</a>.</p></div>
   </div>
   {{end}}
 
@@ -318,7 +336,7 @@
         <dt>Release</dt><dd class="mono">{{relref $d.SourceReleaseLabel}}
           <div class="xs muted sub">{{relwhen $d.SourceReleaseLabel}}</div></dd>
         <dt>Raised by</dt><dd>{{$d.RequesterName}}<div class="xs muted sub">{{when $d.CreatedAt}}</div></dd>
-        {{if $d.ScannedByName}}<dt>{{if eq $d.Status "scan_failed"}}Scan failed by{{else}}Scanned by{{end}}</dt><dd>{{$d.ScannedByName}}
+        {{if $d.ScannedByName}}<dt>{{if eq $d.Status "scan_failed"}}Scan failed by{{else}}Scan marked ready by{{end}}</dt><dd>{{$d.ScannedByName}}
           {{if $d.ScannedAt}}<div class="xs muted sub">{{whenp $d.ScannedAt}}</div>{{end}}</dd>{{end}}
         {{if $d.DecidedByName}}<dt>Decided by</dt><dd>{{$d.DecidedByName}}
           {{if $d.DecidedAt}}<div class="xs muted sub">{{whenp $d.DecidedAt}}</div>{{end}}</dd>{{end}}
@@ -468,8 +486,9 @@
     <span class="chip danger">Scan failed</span>
     <div class="small">{{.ScannedByName}} failed the security scan{{if .ScannedAt}} on {{whenp .ScannedAt}}{{end}}, so nothing
       was sent{{if .Target}} to {{.Target.Label}}{{end}}.
-      <div style="white-space:pre-wrap">{{.ScanSummary}}</div>
-      <div class="muted xs">The reports are under Notes and documents. Fix it in a newer release, then raise a new request.</div>
+      <div class="spaced"><strong>What the scan found:</strong>
+        <div class="prewrap">{{.ScanSummary}}</div></div>
+      <div class="muted xs">The reports are under <a href="#attachments">Notes and documents</a>. Fix it in a newer release, then raise a new request.</div>
       {{template "newer" .}}</div>
   </div></div>
 {{else if eq .Status "deployed"}}
@@ -478,14 +497,13 @@
     <div class="small">{{.DestinationSlug}} is serving this release{{if .Target}} on {{.Target.Label}}{{end}}.
       {{with .Target}}{{with .AppURL $.DestinationSlug}}<div><a href="{{.}}" target="_blank" rel="noopener">Open {{$.DestinationSlug}} on {{$.Target.Label}} ↗</a>
         <span class="mono xs muted">{{.}}</span></div>{{end}}{{end}}
-      {{if .BundleSHA256}}<div class="mono xs muted">sha256 {{short 16 .BundleSHA256}}…</div>{{end}}
       {{template "newer" .}}</div>
   </div></div>
 {{else if eq .Status "failed"}}
   <div class="card"><div class="body waiting">
     <span class="chip danger">Failed</span>
     <div class="small">The migration didn’t finish{{if .Target}} on {{.Target.Label}}{{end}}.
-      {{if .Failure}}<div style="white-space:pre-wrap">{{.Failure}}</div>{{end}}
+      {{if .Failure}}<div class="prewrap">{{.Failure}}</div>{{end}}
       <div class="muted xs">It isn’t retried automatically. Once the cause is fixed, use the link
         below to raise a new request with these details filled in.</div>
       {{template "again" .}}</div>
@@ -561,7 +579,7 @@
   {{if .MayEdit}}
   {{if not .Note}}<details class="more bare"><summary>Add a note</summary>{{else}}<h3>Note</h3>{{end}}
   <form hx-post="{{url (printf "/requests/%s/note" .ID)}}" hx-target="#note" hx-swap="outerHTML">
-    <label class="sr" for="n" style="position:absolute;left:-9999px">Note</label>
+    <label class="sr" for="n">Note</label>
     <textarea id="n" name="note" placeholder="Anything the reviewer should read before deciding, or the requester should know afterward.">{{.Note}}</textarea>
     <div class="inline" style="margin-top:8px"><button type="submit">Save note</button>
       <span class="hint">Editable until it’s decided.</span></div>
@@ -569,7 +587,7 @@
   {{if not .Note}}</details>{{end}}
   {{else if .Note}}
     <h3>Note</h3>
-    <div style="white-space:pre-wrap">{{.Note}}</div>
+    <div class="prewrap">{{.Note}}</div>
   {{end}}
 </div>
 {{end}}
@@ -597,7 +615,7 @@
         <a class="name" href="{{url (printf "/attachments/%s" .ID)}}">{{.Filename}}</a>
         <span class="muted xs">{{bytes .SizeBytes}} · {{.UploadedByName}} · {{ago .UploadedAt}}</span>
         <span class="mono xs muted" style="margin-left:auto" title="sha256">{{short 12 .SHA256}}…</span>
-        {{if $.MayEdit}}
+        {{if and $.MayEdit (not $.ScannedByID) (or (eq .UploadedByID $.Me) $.MeEditor)}}
         <form hx-post="{{url (printf "/attachments/%s/delete" .ID)}}" hx-target="#attachments" hx-swap="outerHTML">
           <button class="small" type="submit">Remove</button>
         </form>

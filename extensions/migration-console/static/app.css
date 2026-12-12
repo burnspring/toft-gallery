@@ -460,3 +460,15 @@ details.more > summary {
 details.more > summary:hover { color: var(--foreground); }
 details.more[open] > summary { margin-bottom: 12px; }
 details.more.bare { border-top: 0; padding-top: 0; }
+
+/* --- Utilities the templates use as classes, never style="" ---------------
+   The console's CSP is style-src 'self', which blocks inline style attributes
+   outright; anything that must take effect lives here. */
+.sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.prewrap { white-space: pre-wrap; }
+th.pick, td.pick { width: 1px; min-width: 0; white-space: nowrap; }
+label.plain { display: inline; font-weight: inherit; margin: 0; }
+.spaced { margin-top: 6px; }

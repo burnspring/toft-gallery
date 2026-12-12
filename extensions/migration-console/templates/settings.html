@@ -20,7 +20,8 @@
         {{if eq (index $d.Settings "scan_required") "true"}}checked{{end}} style="width:auto">
         Every request needs a security scan before review</label>
       <p class="hint">A new request waits for the scanning team (Setup → Scanning team). They’re emailed, attach
-         the scan reports, and mark it ready for review or fail it. With review off, marking it ready approves it.</p>
+         the scan reports, and mark it ready for review or fail it. With review off, marking it ready approves it.
+         Turning this off doesn’t move requests already awaiting a scan; the scanning team still answers those.</p>
     </div>
 
     {{if $d.EmailOn}}

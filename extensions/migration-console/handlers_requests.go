@@ -28,13 +28,15 @@ type QueueData struct {
 	Rows     []QueueRow
 	Counts   map[string]int
 	CanRaise bool
+	// ScanOn words the page for a console where every request is scanned.
+	ScanOn bool
 }
 
 // The home page is a queue, not a dashboard.
 //
 // People arrive with one of three questions — what needs my decision, what did
 // I ask for, what is moving right now — and a dashboard answers none of them.
-// So the primary axis is a tab strip with counts, because "Awaiting me (3)" has
+// So the primary axis is a tab strip with counts, because "To review (3)" has
 // to be one click during a release window. No charts: nobody opens a
 // change-management tool to learn a rate.
 func (c *Console) handleQueue(w http.ResponseWriter, r *http.Request) {
@@ -134,7 +136,7 @@ func (c *Console) handleQueue(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	data := QueueData{Tab: tab, Rows: shown, Counts: counts, CanRaise: caller.Viewer != nil}
+	data := QueueData{Tab: tab, Rows: shown, Counts: counts, CanRaise: caller.Viewer != nil, ScanOn: c.scanRequired(ctx)}
 	_ = watching
 
 	v := c.view(r, "Requests", "queue", caller, data)
@@ -186,6 +188,10 @@ type NewRequestData struct {
 	// so nobody sends the same bytes twice thinking they were newer.
 	Next string
 	Sent string
+	// NextFailed says that earlier request failed its scan — the new one is a
+	// fix rather than a next version — and NextSeq is its number.
+	NextFailed bool
+	NextSeq    int64
 	// ReviewOff is the Settings switch: a request is approved as it is raised.
 	ReviewOff bool
 	// ScanOn is the other one: a request waits for the scanning team first.
@@ -281,6 +287,13 @@ func (c *Console) handleNewRequestForm(w http.ResponseWriter, r *http.Request) {
 	// the console's own rows — all in handleCreateRequest, exactly as they are
 	// for a form nobody prefilled. A query string is not an authorization
 	// decision, and a link somebody was sent must not become one.
+	if data.Next != "" {
+		if nx, _ := c.store.GetRequest(ctx, data.Next); nx != nil {
+			if _, ok := c.requestAudience(ctx, caller, nx); ok {
+				data.NextFailed, data.NextSeq = nx.Status == StatusScanFailed, nx.Seq
+			}
+		}
+	}
 	if data.DestVisibility != "" && data.DestVisibility != "private" &&
 		data.DestVisibility != "authenticated" && data.DestVisibility != "public" {
 		data.DestVisibility = ""
@@ -353,6 +366,8 @@ func (c *Console) handleReleasePicker(w http.ResponseWriter, r *http.Request) {
 	// The release a "migrate a newer release" link says is already there. It
 	// is marked and never preselected: the point of that link is a different one.
 	sent := r.URL.Query().Get("sent")
+	// failed: that release failed its scan, so it is shown and not offered.
+	failed := r.URL.Query().Get("failed") != ""
 	source, err := c.store.SourceTarget(r.Context())
 	if err != nil || source == nil {
 		c.render.fragment(w, "new", "releases", map[string]any{
@@ -376,6 +391,15 @@ func (c *Console) handleReleasePicker(w http.ResponseWriter, r *http.Request) {
 	// A read that fails is nil, which every use below reads as not recorded.
 	rep, _ := p.Dependencies(r.Context(), appID)
 
+	// Releases an open request already carries, for this app.
+	open := map[string]Request{}
+	if reqs, err := c.store.RequestsForApp(r.Context(), appID); err == nil {
+		for _, rq := range reqs {
+			if _, seen := open[rq.SourceDeploymentID]; !seen && !Terminal(rq.Status) {
+				open[rq.SourceDeploymentID] = rq
+			}
+		}
+	}
 	var rows []ReleaseRow
 	found, noNewer := false, false
 	for _, d := range deploys {
@@ -390,6 +414,9 @@ func (c *Console) handleReleasePicker(w http.ResponseWriter, r *http.Request) {
 		}
 		if want != "" && d.ID == want {
 			item.Wanted, found = true, true
+		}
+		if rq, ok := open[d.ID]; ok {
+			item.OpenSeq, item.OpenStatus = rq.Seq, rq.Status
 		}
 		if sent != "" && d.ID == sent {
 			item.Sent = true
@@ -412,6 +439,7 @@ func (c *Console) handleReleasePicker(w http.ResponseWriter, r *http.Request) {
 		// Sent says the picker came from "migrate a newer release", and
 		// NoNewer that the release serving here is the one already sent.
 		"Sent":    sent != "",
+		"Failed":  failed,
 		"NoNewer": noNewer,
 		// Said out loud rather than passed over: somebody followed a link
 		// offering to send the same release again and it is not on the list.

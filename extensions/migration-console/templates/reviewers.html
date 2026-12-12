@@ -27,7 +27,7 @@
       <tbody>{{range $d.Roster}}
         <tr><td><strong>{{.SubjectName}}</strong><div class="mono xs muted">{{.SubjectID}}</div></td>
             <td>{{if eq .SubjectType "group"}}<span class="chip info">Group</span>{{else}}<span class="chip neutral">Person</span>{{end}}</td>
-            <td class="drop-md small muted">{{.AddedByName}}, {{ago .AddedAt}}</td>
+            <td class="drop-md small muted">{{with .AddedByName}}{{.}}, {{end}}{{ago .AddedAt}}</td>
             <td><form method="post" action="{{url (printf "%s/%s/delete" $k.Path .ID)}}">
                   <button class="small" type="submit">Remove</button></form></td></tr>
       {{end}}</tbody>

@@ -3,7 +3,7 @@
 <div class="pagehead">
   <div>
     <h1>Requests</h1>
-    <p>Move a release of an app to another Toft install, once a reviewer approves it.</p>
+    <p>Move a release of an app to another Toft install{{if $d.ScanOn}}: the scanning team scans it, a reviewer approves it, then it’s sent{{else}}, once a reviewer approves it{{end}}.</p>
   </div>
   <div class="actions">
     {{if $d.CanRaise}}<a class="btn primary" href="{{url "/requests/new"}}">New request</a>{{end}}
@@ -22,7 +22,7 @@
 
 <nav class="filterbar" aria-label="Requests">
   {{if .Caller.Reviewer}}
-  <a href="{{url "/?tab=review"}}" {{if eq $d.Tab "review"}}aria-current="page"{{end}}>Awaiting me <span class="count">({{index $d.Counts "review"}})</span></a>
+  <a href="{{url "/?tab=review"}}" {{if eq $d.Tab "review"}}aria-current="page"{{end}}>To review <span class="count">({{index $d.Counts "review"}})</span></a>
   {{end}}
   {{if .Caller.Scanner}}
   <a href="{{url "/?tab=scan"}}" {{if eq $d.Tab "scan"}}aria-current="page"{{end}}>To scan <span class="count">({{index $d.Counts "scan"}})</span></a>
