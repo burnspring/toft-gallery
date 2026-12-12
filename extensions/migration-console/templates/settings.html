@@ -37,7 +37,7 @@
     <div class="field">
       <label class="inline"><input type="checkbox" name="require_note"
         {{if eq (index $d.Settings "require_note_on_new_request") "true"}}checked{{end}} style="width:auto">
-        A new request must carry a note for the reviewer</label>
+        New requests must include a note for the reviewer</label>
       <p class="hint">When on, a request without a note can’t be submitted.</p>
     </div>
 
@@ -89,7 +89,7 @@
     </div>
 
     <div class="field">
-      <label for="ranges">Private ranges a target may be in</label>
+      <label for="ranges">Private address ranges allowed for targets</label>
       <input id="ranges" name="private_ranges_allowed"
              value="{{index $d.Settings "private_ranges_allowed"}}"
              placeholder="10.0.0.0/8, 192.168.0.0/16">

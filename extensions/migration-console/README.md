@@ -20,7 +20,7 @@ Gallery on the **source** install, then completes a short setup.
   says so and still ships what was approved.
 - **The submitter never picks the destination.** The first successful deploy
   binds a source app to a target app, and every later request follows that link.
-- **The approver chooses the name and the audience.** What the app is called on
+- **The reviewer chooses the name and the audience.** What the app is called on
   the far side, and whether it is private, signed-in only, or public. The choice
   carries to the next migration of the same pair, and once a request is decided
   neither can be changed on it.
@@ -64,7 +64,7 @@ Gallery on the **source** install, then completes a short setup.
 - **Everything is recorded.** Every action — submitted, approved, rejected,
   scheduled, pushed, failed, attached, edited — is a row, and the record is
   readable per app: *what has ever shipped from this app, and where is it now*.
-  A deployed request, the Links page and the app's page link to the app where it
+  A deployed request, Setup → Links and the app's page link to the app where it
   now runs, at the address the target itself says it serves apps from.
 - **It can email.** The requester when their migration finishes, and an
   administrators' group when something fails. Both need an email connection
@@ -95,19 +95,19 @@ Then four steps, each an ordinary administrator action:
    reviews a migration has to be able to open it. Nothing becomes public — the
    platform still decides who is signed in, and this app still refuses anybody
    its own roster does not name.
-3. **Add this install as the source.** Mint a deploy key here with the
-   **read** scope and paste it in on the Targets page. Read-scoped on purpose:
+3. **Add this install as the source.** Create a deploy key here with the
+   **Read** scope and paste it in under Setup → Targets. Read-scoped on purpose:
    the credential the console holds on the install it runs on can pull a release
    and cannot deploy anything. It asks for no address: the console uses the
    one Toft gives this app for itself — usually loopback or a cluster-internal
    name, accepted as it is because Toft named it rather than somebody typing it.
-4. **Add a target.** An administrator on the other install mints a
-   **deploy**-scoped key there and gives it to you. No credential moves between
+4. **Add a target.** An administrator on the other install creates a
+   **Deploy**-scope key there and gives it to you. No credential moves between
    installs on its own.
 
-**Trying it on one install.** A target may be this same install: on the
-Targets page choose *This install, as a target* and paste a **deploy**-scoped
-key minted here, beside the read-scoped source. Neither asks for an address —
+**Trying it on one install.** A target may be this same install: under
+Setup → Targets choose *This install, as a target* and paste a **Deploy**-scope
+key created here, beside the read-scoped source. Neither asks for an address —
 the console uses the one Toft gave it. A migration to it lands as a second
 app named after the target — `orders` to a target labelled *Test* becomes
 `orders-test` — because the source app already holds its own name. Everything
@@ -116,7 +116,7 @@ else behaves as it would between two installs.
 There is no schedule to add. Migrations are processed by a job,
 **`process-migrations`**, declared in this app's `toft.toml`: every five minutes
 it starts approved migrations that are due, follows their builds on the target
-and re-tests each target once a day. It arrives with the deploy and runs in a
+and retests each target once a day. It arrives with the deploy and runs in a
 process of its own, so this app may sleep between visits like any other.
 Approving a migration to run now starts the job straight away. Its runs and a
 pause until the next deploy are on the app's **Automation** tab, and the Setup
@@ -127,7 +127,7 @@ the install, and the Setup page says so when Toft refuses to start it.
 A mail about a migration names the app, the install it came from, the target,
 the release and the request, and links to the app on the target once it exists.
 
-For **staged promotion**, edit the later target on the Targets page and choose
+For **staged promotion**, edit the later target under Setup → Targets and choose
 *Takes releases from* the earlier one. Locked dependencies and build parity
 read each install's SBOM, and an install records a package list only with its
 **dependency policy on, with scanning on deploy** — on both. With it off, the
@@ -140,7 +140,7 @@ the platform's own rows (renv, the SDK), and parity reports them for a reviewer
 to acknowledge rather than hiding them. A
 target that another requires cannot be removed until that is cleared.
 
-Optionally, choose a **time zone** on Settings. Every time the console shows —
+Optionally, choose a **time zone** under Setup → Settings. Every time the console shows —
 pages, history, release labels and mail — is written in it, and a migration's
 scheduled time is entered in it. Unset, times are on the install's clock (UTC)
 and a schedule is read in the reviewer's browser time zone.
@@ -150,7 +150,7 @@ notifications.
 
 Optionally, **turn on the assistant**. A Toft administrator attaches a model
 connection (Bedrock or OpenRouter) to this app; then one of the console's
-editors ticks *Offer the assistant* on Settings and picks which of the offered
+editors ticks *Offer the assistant* under Setup → Settings and picks which of the offered
 models it uses. People get an **Assistant** tab where they ask about their
 migrations — *what's waiting on me?*, *why did request 42 fail?* — or describe
 one, and it prepares the ordinary request form, filled in, for them to check
@@ -198,7 +198,7 @@ notes, documents, people) behind one line each.
   target, or about which the target has said nothing for six hours, is marked
   failed with that reason, so no request stays *deploying* with nobody able to
   move it.
-- It does not recall a push that has started. Once the bundle is on the target,
+- It does not recall a push that has started. Once the release is on the target,
   what happens next is decided on that install.
 - It cannot list your users. The key it holds may read group names, counts and
   addresses and never who is in a group, so where it asks for a person it
@@ -233,7 +233,7 @@ editor: the roster is deliberately not the administrators, so a page only
 editors could open would hide the control from everyone entitled to press it.
 Deleting a link is still an editor's.
 
-**The name the approver chose is the name the app gets, or the push fails.**
+**The name the reviewer chose is the name the app gets, or the push fails.**
 A first migration creates the app with its slug stated exactly, so a slug
 already taken on the target fails the push with the target's own words
 (`name_taken`) rather than landing the app on `<slug>-2`. Pick another on the
@@ -251,8 +251,8 @@ failure on the far side several minutes later.
 **A target can fix the group that owns what the console creates there.** Set
 *Apps created on … are owned by* on the target — Stage's group on Stage, the
 production group on Prod — and every app the console creates on that install is
-owned by it, whoever approves; the approver is not asked. Leave it blank and the
-approver chooses per app, as before. Later migrations ship new versions of an
+owned by it, whoever approves; the reviewer is not asked. Leave it blank and the
+reviewer chooses per app. Later migrations ship new versions of an
 app and never change its owner.
 
 ## Building it

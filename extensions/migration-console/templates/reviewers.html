@@ -3,7 +3,7 @@
 <div class="pagehead">
   <div>
     <h1>Reviewers</h1>
-    <p>People and groups who can approve and reject requests. Toft administrators are not reviewers unless they’re added here.</p>
+    <p>People and groups who can approve and reject requests. Toft administrators aren’t reviewers unless they’re added here.</p>
   </div>
 </div>
 
@@ -15,7 +15,7 @@
         <p>Add a person, or a group to add a whole team at once.</p></div>
     {{else}}
     <div class="tablewrap"><table>
-      <thead><tr><th>Who</th><th>Kind</th><th class="drop-md">Added by</th><th></th></tr></thead>
+      <thead><tr><th>Who</th><th>Type</th><th class="drop-md">Added by</th><th></th></tr></thead>
       <tbody>{{range $d.Roster}}
         <tr><td><strong>{{.SubjectName}}</strong><div class="mono xs muted">{{.SubjectID}}</div></td>
             <td>{{if eq .SubjectType "group"}}<span class="chip info">Group</span>{{else}}<span class="chip neutral">Person</span>{{end}}</td>
@@ -55,16 +55,16 @@
              may read. People can't: the key may never list users, so the
              people offered are everyone who has opened this console. */}}
         <p class="hint">A group adds a whole team. People appear here once they’ve opened this console;
-           ask someone to open it, or add them by id below.</p>
+           ask someone to open it, or add them by ID below.</p>
       </div>
 
       <details class="more">
-        <summary>Add someone by Toft user id instead</summary>
+        <summary>Add someone by Toft user ID instead</summary>
         <div class="row">
-          <div class="field"><label for="st">Kind</label>
+          <div class="field"><label for="st">Type</label>
             <select id="st" name="subject_type"><option value="user">A person</option><option value="group">A group</option></select></div>
-          <div class="field"><label for="sid">Id</label>
-            <input id="sid" name="subject_id" autocomplete="off" placeholder="A Toft user or group id"></div>
+          <div class="field"><label for="sid">ID</label>
+            <input id="sid" name="subject_id" autocomplete="off" placeholder="A Toft user or group ID"></div>
           <div class="field"><label for="sname">Name, for the record</label><input id="sname" name="subject_name"></div>
         </div>
         <p class="hint">Used instead of the list when filled in.</p>

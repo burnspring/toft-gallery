@@ -4,15 +4,15 @@
   <div>
     <h1>Links</h1>
     <p>A link ties a source app to an app on a target. It’s created by the
-       <strong>first successful deploy</strong>, and every later request for that app follows it.</p>
+       <strong>first successful migration</strong>, and every later request for that app follows it.</p>
   </div>
 </div>
 
 <div class="card">
   {{if not (index $d "Links")}}
     <div class="empty"><h3>No links yet</h3>
-      <p>The first successful migration of an app creates one. Until then, the approver chooses
-         the destination on the request.</p></div>
+      <p>The first successful migration of an app creates one. Until then, the reviewer chooses
+         where it goes on the request.</p></div>
   {{else}}
   <div class="tablewrap"><table>
     <thead><tr><th>App</th><th class="nowrap">Target</th><th class="nowrap">App on target</th><th>State</th><th class="drop-lg nowrap">Last checked</th><th></th></tr></thead>
@@ -32,7 +32,7 @@
         <td>
           {{if .CanSendNewest}}
           <details>
-            <summary class="btn small">Send newest…</summary>
+            <summary class="btn small">Send newest release…</summary>
             <form method="post" action="{{url (printf "/links/%s/send" .ID)}}" class="stack" style="margin-top:8px;min-width:280px">
               <div class="field"><label>Reason</label><input name="reason" required
                   placeholder="Why this release is going without a review"></div>
@@ -44,8 +44,8 @@
             </form>
           </details>
           {{else if eq .State "diverged"}}
-            <span class="hint">Someone deployed to the target app directly. Raise a request to
-              migrate.</span>
+            <span class="hint">Someone deployed to the app on the target directly. Raise a request
+              to migrate it again.</span>
           {{end}}
           {{if index $d "Editor"}}
           <details style="margin-top:6px">
@@ -55,7 +55,7 @@
                 <input name="confirm" required></div>
               <button class="danger small" type="submit">Delete</button>
               <p class="hint">No app is changed. The next request for this app is treated as a first
-                 deploy, and the approver chooses the destination again.</p>
+                 migration, and the reviewer chooses where it goes again.</p>
             </form>
           </details>
           {{end}}

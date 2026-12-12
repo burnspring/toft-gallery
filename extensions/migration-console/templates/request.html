@@ -54,7 +54,7 @@
       {{range $d.Promotions}}
         {{if .OK}}
         <div><a class="btn primary" href="{{url "/requests/new"}}?promote={{$d.ID}}&amp;target={{.Target.ID}}">Promote to {{.Target.Label}} →</a>
-          <p class="hint">Raises a request to {{.Target.Label}} for these exact bytes. It needs its own review.</p></div>
+          <p class="hint">Raises a request to {{.Target.Label}} for these exact files. It needs its own review.</p></div>
         {{else}}
         {{template "_notice" dict "Tone" "neutral" "Title" (printf "Can’t promote to %s yet" .Target.Label) "Body" .Why}}
         {{end}}
@@ -101,7 +101,7 @@
                   {{if and (eq .Kind "lockfile") (eq .Status "fail")}}
                   <details><summary class="btn small">Waive this check…</summary>
                     <form method="post" action="{{url (printf "/requests/%s/checks/%s/waive" $d.ID .ID)}}" class="stack" style="margin-top:8px">
-                      <div class="field"><label for="wv-{{.ID}}">Why this release may go unlocked</label>
+                      <div class="field"><label for="wv-{{.ID}}">Why this release can go without locked dependencies</label>
                         <input id="wv-{{.ID}}" name="reason" required placeholder="Required"></div>
                       <button type="submit">Waive</button>
                     </form></details>
@@ -118,8 +118,9 @@
           {{end}}</tbody>
         </table>
         <p class="hint">The dependency verdict comes from Toft, for this release{{if $d.Upstream}}, on
-           {{$d.UpstreamLabel}}{{end}}. Locked dependencies and build parity read the two installs’ own
-           SBOMs: parity compares package versions, not files. <em>Not recorded</em> is never a pass.</p>
+           {{$d.UpstreamLabel}}{{end}}. Locked dependencies and build parity are read from each install’s
+           package list (its SBOM); parity compares package versions, not files. <em>Not recorded</em> is
+           never a pass.</p>
     </div>
   </div>
 {{end}}
@@ -135,8 +136,9 @@
         {{if and (not $d.Link) $d.Target}}{{if $d.Target.DefaultOwnerGroupID}}
         {{/* The target's own setting: every app created there is owned by its
              group, so there is nothing for the approver to choose. */}}
-        <p class="small">This is the app’s first migration to {{$d.Target.Label}}, so it’s created there,
-           owned by <strong>{{$d.Target.DefaultOwnerGroupName}}</strong> — the owning group set on this target.</p>
+        <p class="small">This is the app’s first migration to {{$d.Target.Label}}, so it will be created
+           there and owned by <strong>{{$d.Target.DefaultOwnerGroupName}}</strong>, the group set on this
+           target.</p>
         {{end}}{{end}}
         {{if and (not $d.Link) (or (not $d.Target) (not $d.Target.DefaultOwnerGroupID))}}
         {{/* Read from the target install with the key stored for it, because
@@ -158,7 +160,7 @@
               </option>
             {{end}}
           </select>
-          <p class="hint">This is the app’s first migration to this target, so it’s created there and
+          <p class="hint">This is the app’s first migration to this target, so it will be created there and
              needs an owning group on
              {{if $d.Target}}{{$d.Target.Label}}{{else}}the target{{end}}. Groups with no members can’t be chosen.</p>
           {{else}}
@@ -170,7 +172,7 @@
         {{end}}
         <p class="small">Approving sends release <strong class="mono">{{relref $d.SourceReleaseLabel}}</strong>
            to {{if $d.Target}}<strong>{{$d.Target.Label}}</strong>{{else}}the target{{end}} as
-           <strong class="mono">{{$d.DestinationSlug}}</strong>, now.</p>
+           <strong class="mono">{{$d.DestinationSlug}}</strong>.</p>
         <details class="more">
         <summary>Change the name or visibility, schedule it, or add a note</summary>
         <div class="stack">
@@ -273,8 +275,8 @@
           {{if $d.UpstreamLabel}}on {{$d.UpstreamLabel}}{{end}}
           {{if .BundleSHA256}}<div class="mono xs muted sub">sha256 {{short 16 .BundleSHA256}}…</div>{{end}}</dd>{{end}}
         {{with $d.Kept}}<dt>Kept for promotion</dt><dd class="small">{{bytes .Size}}
-          <div class="xs muted sub">{{if .SBOM}}with its SBOM{{else}}SBOM not recorded yet{{end}}</div></dd>{{end}}
-        {{if $d.BundleSHA256}}<dt>Bundle</dt><dd class="mono xs">{{short 16 $d.BundleSHA256}}…
+          <div class="xs muted sub">{{if .SBOM}}with its package list{{else}}package list not recorded yet{{end}}</div></dd>{{end}}
+        {{if $d.BundleSHA256}}<dt>Sent</dt><dd class="mono xs">{{short 16 $d.BundleSHA256}}…
           <div class="xs muted sub">{{bytes $d.BundleBytes}}</div></dd>{{end}}
       </dl>
     </div>
@@ -303,8 +305,8 @@
                    placeholder="Required">
           </div>
           <button class="danger" type="submit">Cancel migration</button>
-          <p class="hint">Nothing is sent. To migrate this release later, raise a new request. A push
-             that has already started can’t be recalled.</p>
+          <p class="hint">Nothing is sent. To migrate this release later, raise a new request. A
+             migration that has already started can’t be stopped.</p>
         </form>
       </details>
       {{end}}
@@ -358,8 +360,8 @@
       </div>
       <div class="field" style="flex:0 0 auto;align-self:end"><button type="submit">Save</button></div>
     </form>
-    <p class="hint">The requester and approver can change these. Changes carry over to the next
-       request for this app and target.</p>
+    <p class="hint">The requester and reviewers can change these until it’s decided. The change
+       carries over to later requests for this app and target.</p>
     </details>
     {{end}}
   </div>
@@ -376,7 +378,7 @@
       <div class="waiting">
         <span class="chip attention">On the target</span>
         <div>
-          <div class="small">The bundle was accepted{{if .Target}} by {{.Target.Label}}{{end}} and is building there.</div>
+          <div class="small">{{if .Target}}{{.Target.Label}}{{else}}The target{{end}} accepted the release and is building it.</div>
           {{if .TargetDeploymentID}}<div class="mono xs muted">deployment {{.TargetDeploymentID}}</div>{{end}}
           <div class="lastlooked">Status updates every few minutes, not live.</div>
         </div>
@@ -390,8 +392,8 @@
   <div class="card"><div class="body waiting">
     <span class="chip attention">Approved</span>
     <div class="small">
-      {{if .ScheduledFor}}Scheduled for <strong>{{whenp .ScheduledFor}}</strong>, on the install’s clock.
-        It starts within five minutes of that time.
+      {{if .ScheduledFor}}Scheduled for <strong>{{whenp .ScheduledFor}}</strong>. It starts within
+        five minutes of that time.
       {{else}}It starts within five minutes.{{end}}
       {{if .DecidedByName}}<div class="muted xs">Approved by {{.DecidedByName}}{{if .DecisionReason}} — {{.DecisionReason}}{{end}}</div>{{end}}
     </div>
@@ -571,7 +573,7 @@
     <summary>Add someone</summary>
     <form class="row" hx-post="{{url (printf "/requests/%s/viewers" .ID)}}"
           hx-target="#people" hx-swap="outerHTML">
-      <div class="field"><label for="uid">Toft user id</label>
+      <div class="field"><label for="uid">Toft user ID</label>
         <input id="uid" name="user_id" required list="knownpeople" autocomplete="off">
         {{/* A datalist and not a select. The console holds a read-scoped deploy
              key, and a deploy key of either scope may read the group directory
@@ -589,9 +591,8 @@
       <div class="field"><label for="uemail">Email</label><input id="uemail" name="user_email" placeholder="Optional"></div>
       <div class="field" style="flex:0 0 auto;align-self:end"><button type="submit">Add</button></div>
     </form>
-    <p class="hint">People you add can follow this request and raise the next migration request for
-       this app.
-       {{if $.People}}Pick a suggestion or enter any Toft user id.{{end}}</p>
+    <p class="hint">People you add can follow this request and raise later requests for this app.
+       {{if $.People}}Pick a suggestion or enter any Toft user ID.{{end}}</p>
     </details>
     {{end}}
   </div>

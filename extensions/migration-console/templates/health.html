@@ -24,8 +24,9 @@
     </ol>
     <p class="hint">Migrations run in the background: <code>process-migrations</code>, a Toft job
        declared in this app’s <code>toft.toml</code>, runs every five minutes. It starts approved
-       migrations that are due, follows their builds on the target and re-tests targets. Approving a
-       migration to run now starts it straight away. Its logs and pause are on this app’s Automation tab.
+       migrations that are due, follows their builds on the target and retests targets. Approving a
+       migration to run now starts it straight away. Its runs, and a switch to pause it, are on this
+       app’s Automation tab in Toft.
        <em>Not recorded</em> means Toft has no runs to report yet, not that the job is missing.</p>
     {{if .Caller.Editor}}
     <form method="post" action="{{url "/health/tick"}}" style="margin-top:12px">
@@ -40,10 +41,10 @@
 <summary>What this app can reach</summary>
 <div class="card">
   <div class="body small">
-    <p>The console holds two kinds of credential. On this install, a <strong>read-scoped</strong>
+    <p>The console holds two kinds of key. On this install, a <strong>read-scoped</strong>
        deploy key that lists apps and groups, reads deployment history and dependency verdicts, and
        downloads releases. It can’t deploy anything. On each target, a <strong>deploy-scoped</strong>
-       key minted there by an administrator of that install.</p>
+       key created there by an administrator of that install.</p>
     <p>It never acts as you. Your role decides what you may do here, and your identity is what the
        history records.</p>
   </div>

@@ -149,7 +149,7 @@ func (c *Console) handleLinks(w http.ResponseWriter, r *http.Request) {
 	caller := c.resolveCaller(r)
 	if !caller.Editor && !caller.Reviewer {
 		c.refuse(w, r, caller, http.StatusForbidden, "This page is for editors and reviewers",
-			"Viewing links needs the owner or editor role on this app in Toft, or a place on the Reviewers page.")
+			"Viewing links needs the owner or editor role on this app in Toft, or a place on Setup → Reviewers.")
 		return
 	}
 	states := c.linkStates(r.Context(), caller)
@@ -223,7 +223,7 @@ func (c *Console) handleSendNewest(w http.ResponseWriter, r *http.Request) {
 	}
 	if caller.Viewer == nil || !caller.Reviewer {
 		c.refuse(w, r, caller, http.StatusForbidden, "Only reviewers can fast-track",
-			"Ask someone on the Reviewers page, or raise a request instead.")
+			"Ask a reviewer, or raise a request instead.")
 		return
 	}
 	ctx := r.Context()
@@ -339,7 +339,7 @@ func (c *Console) sendNewestPromotion(w http.ResponseWriter, r *http.Request, ca
 	kept, _ := c.store.BundleInfo(ctx, upstream.ID)
 	if kept == nil {
 		c.refuse(w, r, caller, http.StatusConflict, "This can’t be promoted now",
-			fmt.Sprintf("This %s deployment was made before the console kept bundles for it. Send it to %s again.", upLabel, upLabel))
+			fmt.Sprintf("The console kept no copy of what was sent to %s. Send it to %s again.", upLabel, upLabel))
 		return
 	}
 	if target.RequiresLockfile {

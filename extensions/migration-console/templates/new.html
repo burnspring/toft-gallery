@@ -3,7 +3,7 @@
 <div class="pagehead">
   <div>
     <h1>New migration request</h1>
-    <p>Pick an app, the release to send and where it goes. A reviewer approves it, then it’s pushed.</p>
+    <p>Pick an app, the release to send and where it goes. A reviewer approves it, then it’s sent.</p>
   </div>
 </div>
 
@@ -38,8 +38,8 @@
         deployed there as <span class="mono">{{$p.DestinationSlug}}</span>
         {{if $p.BundleSHA256}}<div class="mono xs muted">sha256 {{short 16 $p.BundleSHA256}}…</div>{{end}}</dd>
     </dl>
-    <p class="hint">The same bytes that were sent upstream are sent again. Nothing is downloaded from
-       this install.</p>
+    <p class="hint">The exact files sent there are sent again. Nothing is downloaded from this
+       install.</p>
 
     <div class="field">
       <label for="target">Promote to</label>
@@ -61,7 +61,7 @@
     </div>
     {{end}}
 
-    {{template "moreoptions" dict "D" $d "Placeholder" $p.DestinationSlug "Hint" (printf "Leave blank for the name used last time there, or %s." $p.DestinationSlug)}}
+    {{template "moreoptions" dict "D" $d "Placeholder" $p.DestinationSlug "Hint" (printf "Leave blank for the name used there last time, or %s." $p.DestinationSlug)}}
 
     <div class="inline">
       <button class="primary" type="submit">Submit for review</button>
@@ -79,8 +79,7 @@
 {{else if not $d.Targets}}
   <div class="card"><div class="empty">
     <h3>No targets yet</h3>
-    <p>A console editor adds targets on the Targets page, using a deploy-scoped key minted by an
-       administrator on that install.</p>
+    <p>An editor of this console adds them under Setup → Targets.</p>
   </div></div>
 {{else}}
 <form class="card measure" method="post" action="{{url "/requests/new"}}">
@@ -186,7 +185,7 @@
   {{end}}
   </tbody>
 </table></div></div>
-<p class="hint">Toft records a dependency verdict only for the release serving on the source.
+<p class="hint">Toft checks dependencies only for the release that’s serving now.
    <em>Not recorded</em> doesn’t mean <em>clean</em>.</p>
 {{end}}
 {{end}}

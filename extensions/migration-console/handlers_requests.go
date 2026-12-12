@@ -196,7 +196,7 @@ type NewRequestData struct {
 func (c *Console) raisableApps(ctx context.Context, caller Caller) ([]App, map[string]bool, error) {
 	source, err := c.store.SourceTarget(ctx)
 	if err != nil || source == nil {
-		return nil, nil, fmt.Errorf("this install hasn’t been added as the source yet; an administrator adds it on the Targets page")
+		return nil, nil, fmt.Errorf("this install hasn’t been added as the source yet; an editor adds it under Setup → Targets")
 	}
 	p, err := c.platformFor(source)
 	if err != nil {
@@ -626,7 +626,7 @@ func (c *Console) promotionFor(ctx context.Context, caller Caller, upstreamID st
 	// Asked last, so a request that could not be promoted anyway is refused
 	// for that reason rather than for the bundle a prune already removed.
 	if b, _ := c.store.BundleInfo(ctx, upstream.ID); b == nil {
-		return upstream, nil, fmt.Sprintf("This %s deployment was made before the console kept bundles for it. Send it to %s again and promote that.", upLabel, upLabel)
+		return upstream, nil, fmt.Sprintf("The console kept no copy of what was sent to %s. Send it to %s again and promote that.", upLabel, upLabel)
 	}
 	return upstream, ok, ""
 }

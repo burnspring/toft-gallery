@@ -108,7 +108,7 @@ func (c *Console) tickStep(ctx context.Context, refused string) SetupStep {
 		Title: "Migrations are processed every five minutes",
 		Body: "The process-migrations job comes with this app, so there’s nothing to set up. Every five " +
 			"minutes it starts approved migrations that are due, follows their builds on the target, " +
-			"and re-tests each target once a day.",
+			"and retests each target once a day.",
 	}
 	if at, why, ok := strings.Cut(refused, " "); ok && at != "" {
 		if t, err := time.Parse(time.RFC3339, at); err == nil {
@@ -215,22 +215,22 @@ func (c *Console) setupSteps(ctx context.Context, caller Caller, caps map[string
 			Done: !caller.IdentityOff && caller.Viewer != nil,
 		},
 		{
-			Title: "Add this install as the source, with a read-scoped deploy key",
-			Body: "Mint a deploy key on this install with the read scope and add it on the Targets " +
-				"page. The console uses it only to read releases.",
+			Title: "Add this install as the source",
+			Body: "Create a deploy key on this install with the Read scope (Admin → Deploy keys) and " +
+				"add it under Setup → Targets. The console only reads releases with it.",
 			Done: source != nil,
 		},
 		{
-			Title: "Add a target, with a deploy-scoped key minted on that install",
-			Body: "An administrator on the target install mints the key; then add it on the " +
-				"Targets page. To try the console out first, add this same install as a target " +
-				"with a deploy-scoped key minted here.",
+			Title: "Add a target",
+			Body: "An administrator on the other install creates a deploy key with the Deploy scope " +
+				"there; add it under Setup → Targets. To try the console first, add this install as " +
+				"a target, with a Deploy-scope key created here.",
 			Done: pushTargets > 0,
 		},
 		{
 			Title: "Add at least one reviewer",
 			Body: "Reviewers approve and reject requests. Toft administrators aren’t reviewers " +
-				"unless they’re added on the Reviewers page.",
+				"unless they’re added under Setup → Reviewers.",
 			Done: len(reviewers) > 0,
 		},
 		reach,

@@ -186,7 +186,7 @@ func (c *Console) handleSaveTarget(w http.ResponseWriter, r *http.Request) {
 		enc, prefix = existing.DeployKeyEnc, existing.KeyPrefix
 	default:
 		c.refuse(w, r, caller, http.StatusUnprocessableEntity, "A target needs a key",
-			"Ask an administrator on that install to mint a deploy key, then paste it here.")
+			"Ask an administrator on that install to create a deploy key, then paste it here.")
 		return
 	}
 
@@ -421,8 +421,8 @@ func (c *Console) handleAddReviewer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if id == "" {
-		c.refuse(w, r, caller, http.StatusUnprocessableEntity, "A reviewer needs an id",
-			"Choose a group or a person from the list, or enter a Toft user id.")
+		c.refuse(w, r, caller, http.StatusUnprocessableEntity, "Choose a reviewer",
+			"Choose a group or a person from the list, or enter a Toft user ID.")
 		return
 	}
 	if name == "" {

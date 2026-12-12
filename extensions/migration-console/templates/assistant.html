@@ -21,7 +21,7 @@
 <div class="assistant-log" aria-live="polite">
   {{if not .Turns}}
     <p class="muted small">Try “What’s waiting on me?”, “Why did my last migration fail?” or
-       “Send the current release of orders-viewer to Stage, it fixes the date filter.”</p>
+       “Send the current release of orders-viewer to Stage; it fixes the date filter.”</p>
   {{end}}
   {{range .Turns}}
     <div class="assistant-turn {{.Role}}{{if .Error}} error{{end}}">

@@ -518,7 +518,7 @@ func (c *Console) push(ctx context.Context, req *Request, actor string) (bool, e
 	}
 	if req.TargetAppID == "" && req.OwnerGroupID == "" {
 		return true, c.failBeforeStart(ctx, req, actor,
-			"The link to the target app was deleted after approval, so this would now create a new app with no owning group. Raise the request again and the approver will choose a group.", "")
+			"The link to the target app was deleted after approval, so this would now create a new app with no owning group. Raise the request again and the reviewer will choose a group.", "")
 	}
 
 	// **A promotion ships the bytes the upstream target was given**, never a
@@ -550,15 +550,15 @@ func (c *Console) push(ctx context.Context, req *Request, actor string) (bool, e
 		}
 		if b == nil {
 			return true, c.failBeforeStart(ctx, req, actor, fmt.Sprintf(
-				"The console has no bundle kept for request #%d, so it has nothing to promote. Send the release to its target again and promote that.",
+				"The console kept no copy of what request #%d sent, so it has nothing to promote. Send the release to its target again and promote that.",
 				upstream.Seq), "")
 		}
 		sum := sha256.Sum256(body)
 		got := hex.EncodeToString(sum[:])
 		if got != b.SHA256 || b.SHA256 != upstream.BundleSHA256 {
 			return true, c.failBeforeStart(ctx, req, actor, fmt.Sprintf(
-				"The kept bundle doesn’t match what request #%d sent: it was recorded as sha256 %s, and the bytes kept read %s. Nothing was sent.",
-				upstream.Seq, upstream.BundleSHA256, got), "A kept bundle doesn’t match its record")
+				"The copy kept from request #%d doesn’t match what it sent: sha256 %s was recorded, and the copy reads %s. Nothing was sent.",
+				upstream.Seq, upstream.BundleSHA256, got), "A kept release doesn’t match its record")
 		}
 		zip = body
 	} else {
@@ -614,7 +614,7 @@ func (c *Console) push(ctx context.Context, req *Request, actor string) (bool, e
 	// is to drop them.
 	detail := fmt.Sprintf("%s, %s, sha256 %s", req.SourceReleaseLabel, humanBytes(int64(len(zip))), digest[:12])
 	if upstream != nil {
-		detail += fmt.Sprintf(", the bundle kept from request #%d", upstream.Seq)
+		detail += fmt.Sprintf(", the copy kept from request #%d", upstream.Seq)
 	}
 	claimed, err := c.store.SetStatusIf(ctx, req.ID, StatusApproved, StatusDeploying, Event{
 		Action: "push.started", ActorName: actor,
@@ -633,8 +633,8 @@ func (c *Console) push(ctx context.Context, req *Request, actor string) (bool, e
 	if drift != "" {
 		_ = c.store.WriteEvent(ctx, Event{Action: "push.drift", ActorName: actor,
 			RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID, Detail: drift})
-		c.notifyFailure(ctx, req, "A migration is shipping an older release", drift)
-		c.notifyRequester(ctx, req, "Your migration is shipping the approved release", drift)
+		c.notifyFailure(ctx, req, "A migration is sending an older release", drift)
+		c.notifyRequester(ctx, req, "Your migration is sending the approved release", drift)
 	}
 
 	// From here the row reads `deploying`, and whatever happens next has to be
@@ -651,12 +651,12 @@ func (c *Console) push(ctx context.Context, req *Request, actor string) (bool, e
 		err = c.store.PutBundle(wctx, req.ID, digest, zip)
 	}
 	if err != nil {
-		why := "Couldn’t keep the bundle for a later promotion, so nothing was sent: " + err.Error()
+		why := "Couldn’t keep a copy of the release for a later promotion, so nothing was sent: " + err.Error()
 		_ = c.store.SetStatus(wctx, req.ID, StatusFailed, Event{
 			Action: "push.failed", ActorName: actor,
 			RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID,
 			Detail: why}, map[string]any{"failure": why})
-		c.notifyFailure(wctx, req, "Couldn’t keep a bundle", why)
+		c.notifyFailure(wctx, req, "Couldn’t keep a copy of a release", why)
 		c.notifyRequester(wctx, req, "Your migration failed", why)
 		return true, recorded(err)
 	}
@@ -696,7 +696,7 @@ func (c *Console) push(ctx context.Context, req *Request, actor string) (bool, e
 	_ = c.store.UpdateRequestFields(wctx, req.ID, Event{
 		Action: "push.accepted", ActorName: actor,
 		RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID,
-		Detail: "the target accepted the bundle and is building"},
+		Detail: "the target accepted the release and is building it"},
 		acceptedFields(req, result))
 	return true, nil
 }

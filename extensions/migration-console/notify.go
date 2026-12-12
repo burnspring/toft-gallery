@@ -168,7 +168,7 @@ func migrationFacts(req *Request, from, to string, target *Target) string {
 		fmt.Fprintf(&b, "Release:  %s\n", req.SourceReleaseLabel)
 	}
 	if req.Seq > 0 {
-		fmt.Fprintf(&b, "Request:  #%d in the Migration Console, raised by %s\n", req.Seq, firstNonEmpty(req.RequesterName, "unknown"))
+		fmt.Fprintf(&b, "Request:  #%d in the Migration console, raised by %s\n", req.Seq, firstNonEmpty(req.RequesterName, "unknown"))
 	} else if req.RequesterName != "" {
 		fmt.Fprintf(&b, "Raised by: %s\n", req.RequesterName)
 	}

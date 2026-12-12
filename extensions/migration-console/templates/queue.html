@@ -47,7 +47,7 @@
     <div class="tablewrap"><table>
       <thead><tr>
         <th>Request</th><th>State</th><th class="nowrap drop-md">Target</th>
-        <th class="drop-md">Release</th><th class="drop-lg nowrap">Requested by</th><th class="drop-lg nowrap">Raised</th>
+        <th class="drop-md">Release</th><th class="drop-lg nowrap">Raised by</th><th class="drop-lg nowrap">Raised</th>
       </tr></thead>
       <tbody>
       {{range $d.Rows}}
@@ -59,7 +59,7 @@
           <td>
             <div class="chipset">
               {{template "_chip" .Status}}
-              {{if .DriftNote}}<span class="chip attention">Drift</span>{{end}}
+              {{if .DriftNote}}<span class="chip attention">Newer release since</span>{{end}}
               {{if eq .Via "fast_track"}}<span class="chip info">Fast-tracked</span>{{end}}
             </div>
             {{if .ScheduledFor}}<div class="xs muted sub">for {{whenp .ScheduledFor}}</div>{{end}}

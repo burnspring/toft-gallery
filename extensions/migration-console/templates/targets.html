@@ -3,7 +3,7 @@
 <div class="pagehead">
   <div>
     <h1>Targets</h1>
-    <p>The installs this console can deploy to, and this install as the source.</p>
+    <p>This install, and the installs the console can send apps to.</p>
   </div>
 </div>
 
@@ -16,10 +16,8 @@
       <div class="empty">
         <h3>The source hasn’t been added</h3>
         <p><a href="#targetform">Add it with the form below</a>, choosing <em>This install, as the source</em>.</p>
-        <p>Mint a deploy key on this install with the <strong>read</strong> scope and add it below.
-           The console uses it only to read releases.</p>
-        {{if $d.OwnAddress}}<p>Use <code>{{$d.OwnAddress}}</code> as the source’s address. It’s the
-           address Toft gives this app, and it’s accepted even if it’s private.</p>{{end}}
+        <p>Create a deploy key on this install with the <strong>Read</strong> scope (Admin → Deploy
+           keys) and add it below. The console only reads releases with it.</p>
       </div>
     {{end}}
   </div>
@@ -28,8 +26,9 @@
     <div class="cardhead"><h2>Targets</h2></div>
     {{if not $d.Targets}}
       <div class="empty"><h3>No targets</h3>
-        <p>Ask an administrator on the other install to mint a <strong>deploy</strong>-scoped key
-           there, then add it below.</p></div>
+        <p>Ask an administrator on the other install to create a deploy key with the
+           <strong>Deploy</strong> scope there, then add it below. To try the console first, add this
+           install as a target.</p></div>
     {{else}}
     {{if $d.Chains}}
     <div class="body"><p class="small">Promotion order:
@@ -89,10 +88,10 @@
       </script>
       <div class="field"><label for="key">Deploy key</label>
         <input id="key" name="deploy_key" type="password" placeholder="toftd_…" autocomplete="off">
-        <p class="hint">Read-scoped for the source, deploy-scoped for a target — minted on that
-           install under Admin → Deploy keys. Only its prefix is shown after saving.
+        <p class="hint">A key with the Read scope for the source, or the Deploy scope for a target,
+           created on that install under Admin → Deploy keys. Only its start is shown after saving.
            {{if $e}}Leave blank to keep the stored key ({{$e.KeyPrefix}}…), or enter a new one to
-           replace it.{{else}}When editing, leave blank to keep the stored key.{{end}}</p></div>
+           replace it.{{end}}</p></div>
       <details class="more" {{if $e}}{{if or $e.DefaultOwnerGroupID $e.RequiresTargetID $e.RequiresLockfile $e.FastTrack}}open{{end}}{{end}}>
       <summary>More options: owning group, staged promotion, fast-track</summary>
       <div class="stack">
@@ -107,21 +106,21 @@
       <div class="field">
         <label for="grp">Apps created on {{$e.Label}} are owned by</label>
         <select id="grp" name="default_owner_group_id">
-          <option value="">No fixed group — the approver picks one each time</option>
+          <option value="">No fixed group — the reviewer picks one each time</option>
           {{range $d.EditingGroups}}
             <option value="{{.ID}}" {{if eq .ID $e.DefaultOwnerGroupID}}selected{{end}} {{if eq .Members 0}}disabled{{end}}>
               {{.Name}}{{if eq .Members 0}} — no members, can’t own an app{{else}} · Members: {{.Members}}{{end}}
             </option>
           {{end}}
         </select>
-        <p class="hint">Every app the console creates on {{$e.Label}} is owned by this group — the approver
-           doesn’t choose. Apps already there keep their owner. A group with no members can’t be chosen.</p>
+        <p class="hint">Every app the console creates on {{$e.Label}} is owned by this group, and the reviewer
+           isn’t asked. Apps already there keep their owner. A group with no members can’t be chosen.</p>
       </div>
       {{else}}
       <div class="row">
-        <div class="field"><label for="grp">Owning group id for apps created there (targets only)</label>
+        <div class="field"><label for="grp">Owning group ID on that install (targets only)</label>
           <input id="grp" name="default_owner_group_id" placeholder="Group id on that install" value="{{if $e}}{{$e.DefaultOwnerGroupID}}{{end}}">
-          <p class="hint">Every app the console creates there is owned by this group. Blank, the approver picks one each time.
+          <p class="hint">Every app the console creates there is owned by this group. Leave blank and the reviewer picks one each time.
             {{if $e}}{{if $d.EditingGroupsWhy}}<br>{{$d.EditingGroupsWhy}}{{end}}
             {{else}}After the target is saved, editing it shows a list of its groups.{{end}}</p></div>
         <div class="field"><label for="grpn">Group name</label><input id="grpn" name="default_owner_group_name" value="{{if $e}}{{$e.DefaultOwnerGroupName}}{{end}}"></div>
@@ -130,24 +129,24 @@
       <div class="field">
         <label for="req">Takes releases from</label>
         <select id="req" name="requires_target_id">
-          <option value="">Any request (no earlier target required)</option>
+          <option value="">The source directly (no earlier target)</option>
           {{range $d.Targets}}{{if or (not $e) (ne .ID $e.ID)}}
-            <option value="{{.ID}}" {{if $e}}{{if eq .ID $e.RequiresTargetID}}selected{{end}}{{end}}>Promotions from {{.Label}}</option>
+            <option value="{{.ID}}" {{if $e}}{{if eq .ID $e.RequiresTargetID}}selected{{end}}{{end}}>{{.Label}}, once deployed there</option>
           {{end}}{{end}}
         </select>
-        <p class="hint">With a target chosen, a request here must promote a request that deployed
-           there, and ships the bytes the console kept from it. Targets only; ignored for this install.</p>
+        <p class="hint">With one chosen, a release reaches this target only after it has been deployed
+           there, and the exact files sent there are sent here. Ignored for the source.</p>
       </div>
       <div class="field">
         <label class="inline"><input type="checkbox" name="requires_lockfile" style="width:auto"
           {{if $e}}{{if $e.RequiresLockfile}}checked{{end}}{{end}}> Require locked dependencies</label>
-        <p class="hint">A promotion here needs the earlier target’s SBOM to say every ecosystem’s lockfile
-           was read, or a reviewer’s waiver. Needs the dependency policy on there. A Python app
+        <p class="hint">A promotion here needs the earlier target’s package list to show every package
+           pinned by a lockfile, or a reviewer’s waiver. That install needs its dependency policy on. A Python app
            counts as locked only with a hashed <code>requirements.txt</code>.</p>
       </div>
       <div class="field">
         <label class="inline"><input type="checkbox" name="fast_track" style="width:auto"
-          {{if $e}}{{if $e.FastTrack}}checked{{end}}{{end}}> Allow fast-track sends to linked apps</label>
+          {{if $e}}{{if $e.FastTrack}}checked{{end}}{{end}}> Allow fast-track</label>
         <p class="hint">Lets a reviewer send the source’s current release to an already-linked app
            without a second review. A reason is required, and the history flags it.</p>
       </div>

@@ -279,7 +279,7 @@ func (c *Console) describeDestination(req *Request, link *Link) string {
 	if req.OwnerGroupName != "" {
 		return fmt.Sprintf("a new app %s, owned by %s", slug, req.OwnerGroupName)
 	}
-	return fmt.Sprintf("a new app %s; the approver chooses its owning group", slug)
+	return fmt.Sprintf("a new app %s; the reviewer chooses the group that owns it", slug)
 }
 
 // --- Decisions --------------------------------------------------------------
@@ -293,7 +293,7 @@ func (c *Console) handleApprove(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if !caller.Reviewer {
 		c.refuse(w, r, caller, http.StatusForbidden, "You’re not a reviewer",
-			"Only people on this console’s Reviewers page can approve requests. Toft administrators aren’t reviewers unless they’re added there.")
+			"Only people under Setup → Reviewers can approve requests. Toft administrators aren’t reviewers unless they’re added there.")
 		return
 	}
 	if req.RequesterID == caller.ID() {
@@ -466,7 +466,7 @@ func (c *Console) resolveCheck(w http.ResponseWriter, r *http.Request, kind, fro
 	ctx := r.Context()
 	if !caller.Reviewer {
 		c.refuse(w, r, caller, http.StatusForbidden, "You’re not a reviewer",
-			"Only people on this console’s Reviewers page can "+verb+" a check.")
+			"Only people under Setup → Reviewers can "+verb+" a check.")
 		return
 	}
 	if req.RequesterID == caller.ID() {
@@ -491,7 +491,7 @@ func (c *Console) resolveCheck(w http.ResponseWriter, r *http.Request, kind, fro
 	}
 	if kind == CheckLockfile && Terminal(req.Status) {
 		c.refuse(w, r, caller, http.StatusConflict, "This request has ended",
-			"A waiver only matters before a request is pushed. Raise the promotion again.")
+			"A waiver only matters before a request is sent. Raise the promotion again.")
 		return
 	}
 	_ = r.ParseForm()
@@ -633,7 +633,7 @@ func (c *Console) handleCancel(w http.ResponseWriter, r *http.Request) {
 	case StatusApproved:
 	case StatusDeploying:
 		c.refuse(w, r, caller, http.StatusConflict, "This migration has already started",
-			"It’s building on the target and can’t be recalled. Any rollback has to be done on that install.")
+			"It’s building on the target and can’t be stopped. Any rollback has to be done on that install.")
 		return
 	default:
 		c.refuse(w, r, caller, http.StatusConflict, "There’s nothing to cancel",
@@ -810,7 +810,7 @@ func (c *Console) handleAddViewer(w http.ResponseWriter, r *http.Request) {
 	id := trimForm(r, "user_id")
 	name := trimForm(r, "user_name")
 	if id == "" {
-		http.Error(w, "Enter a Toft user id.", http.StatusUnprocessableEntity)
+		http.Error(w, "Enter a Toft user ID.", http.StatusUnprocessableEntity)
 		return
 	}
 	if name == "" {

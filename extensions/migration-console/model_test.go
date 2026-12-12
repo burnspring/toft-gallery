@@ -96,7 +96,7 @@ func TestAMailSaysWhichAppMovedFromWhere(t *testing.T) {
 	got := migrationFacts(req, "Dev", "trytoft", &Target{AppsURL: "https://apps.trytoft.dev/apps/"})
 	for _, want := range []string{"App:      mc-hello", "From:     Dev", "To:       trytoft, as mc-hello",
 		"Open it:  https://apps.trytoft.dev/apps/mc-hello/", "Release:  23 Oct 2026 19:50",
-		"Request:  #4 in the Migration Console, raised by publisher-one"} {
+		"Request:  #4 in the Migration console, raised by publisher-one"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the facts block lacks %q:\n%s", want, got)
 		}

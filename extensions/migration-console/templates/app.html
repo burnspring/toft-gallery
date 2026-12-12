@@ -47,7 +47,7 @@
               <div class="xs muted">{{.RequesterName}}</div>
               {{with index $d.PromotedFrom .ID}}<div class="xs muted">promoted from #{{.}}</div>{{end}}</td>
           <td>{{index $d.TargetLabel .TargetID}}</td>
-          <td>{{template "_chip" .Status}}{{if .DriftNote}} <span class="chip attention">Drift</span>{{end}}</td>
+          <td>{{template "_chip" .Status}}{{if .DriftNote}} <span class="chip attention">Newer release since</span>{{end}}</td>
           <td class="drop-md">
             <span class="mono">{{relref .SourceReleaseLabel}}</span>
             <div class="xs muted sub nowrap">{{relwhen .SourceReleaseLabel}}</div>
@@ -81,7 +81,7 @@
   </div>
   <div class="body">
     {{if .MayEdit}}
-    {{if not $has}}<details class="more bare"><summary>Add a note every request for this app shows</summary>{{end}}
+    {{if not $has}}<details class="more bare"><summary>Add a note shown on every request for this app</summary>{{end}}
     <form hx-post="{{url (printf "/apps/%s/note" .AppID)}}" hx-target="#appnote" hx-swap="outerHTML">
       <textarea name="body" placeholder="What a reviewer should know about this app every time, such as the change reference or on-call contact.">{{if .Note}}{{.Note.Body}}{{end}}</textarea>
       <div class="inline" style="margin-top:8px"><button type="submit">Save</button>
@@ -117,7 +117,7 @@
     {{end}}
     {{if .MayEdit}}
     <details class="more {{if not .Attachments}}bare{{end}}" {{if .Attachments}}style="margin-top:12px"{{end}}>
-    <summary>Attach a document every request for this app shows</summary>
+    <summary>Attach a document shown on every request for this app</summary>
     <form hx-post="{{url (printf "/apps/%s/attachments" .AppID)}}"
           hx-encoding="multipart/form-data" hx-target="#appattachments" hx-swap="outerHTML">
       <div class="field"><label for="af">Attach a document to the app</label>

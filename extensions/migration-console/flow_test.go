@@ -155,7 +155,7 @@ func TestAFailedBundleWriteFailsTheStagePushBeforeTheHandOff(t *testing.T) {
 	hs.approve(req.ID, "grace", url.Values{"owner_group_id": {"g-stage"}})
 	hs.tick()
 	got := hs.request(req.ID)
-	if got.Status != StatusFailed || !strings.Contains(got.Failure, "keep the bundle") {
+	if got.Status != StatusFailed || !strings.Contains(got.Failure, "keep a copy of the release") {
 		t.Fatalf("the Stage push is %s: %q", got.Status, got.Failure)
 	}
 	if len(hs.stage.received) != 0 {
