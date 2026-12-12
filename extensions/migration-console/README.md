@@ -141,6 +141,19 @@ and a schedule is read in the reviewer's browser time zone.
 Optionally, **attach an email connection** to this app if you want
 notifications.
 
+Optionally, **turn on the assistant**. A Toft administrator attaches a model
+connection (Bedrock or OpenRouter) to this app; then one of the console's
+editors ticks *Offer the assistant* on Settings and picks which of the offered
+models it uses. People get an **Assistant** tab where they ask about their
+migrations — *what's waiting on me?*, *why did request 42 fail?* — or describe
+one, and it prepares the ordinary request form, filled in, for them to check
+and submit. It reads with the person's own access, the same rules the pages
+use, and it cannot submit, approve, reject or cancel anything: the form's own
+submit does that, with every check it always makes. Its model calls go through
+Toft's model gateway, so they are charged to this app and stop when the
+connection is detached. The conversation is not saved. Without a model
+connection the setting is not shown at all.
+
 The Install page inside the app lists all of this and shows what is still
 outstanding.
 
@@ -163,6 +176,8 @@ outstanding.
   does, once, as with the environment variable values. Jobs declared in the
   app's `toft.toml` do arrive, because they are part of the code.
 - It does not run a security scanner. It has a place to record one.
+- The assistant does not act. It answers and prepares a form; a person submits
+  it, and a reviewer decides it, exactly as without it.
 - It does not have a multi-step approval chain. One approval, by one reviewer
   who did not raise the request.
 - It does not retry. A push that failed is not re-run and a cancelled request is

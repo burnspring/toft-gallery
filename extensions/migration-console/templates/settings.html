@@ -41,6 +41,35 @@
       <p class="hint">When on, a request without a note can’t be submitted.</p>
     </div>
 
+    {{if $d.Models}}
+    <div class="field">
+      <input type="hidden" name="assistant_shown" value="1">
+      <label class="inline"><input type="checkbox" name="assistant_enabled"
+        {{if eq (index $d.Settings "assistant_enabled") "true"}}checked{{end}} style="width:auto">
+        Offer the assistant</label>
+      <p class="hint">Adds an Assistant tab where people ask about their migrations and have a request
+         prepared for them to check and submit. It sees only what each person can see here, and it can’t
+         submit, approve or cancel anything. Its model calls are charged to this app in Toft.</p>
+    </div>
+    <div class="field">
+      <label for="amodel">Assistant’s model</label>
+      <select id="amodel" name="assistant_model">
+        <option value="">This app’s default</option>
+        {{range $d.Models}}
+          <option value="{{.Key}}" {{if eq .Key (index $d.Settings "assistant_model")}}selected{{end}}>{{.Title}}</option>
+        {{end}}
+      </select>
+      <p class="hint">A model that calls tools works best. These are the models a Toft administrator offered this app.</p>
+    </div>
+    {{else if $d.ModelsKnown}}
+    {{/* Absent, not off: with no model connection attached, the assistant
+         isn't in the interface at all. */}}
+    <div class="field">
+      <p class="small muted">An assistant setting appears here once an administrator attaches a model
+         connection (Bedrock or OpenRouter) to this app in Toft.</p>
+    </div>
+    {{end}}
+
     <div class="field">
       <label for="tz">Time zone</label>
       <input id="tz" name="time_zone" list="tzlist" autocomplete="off"

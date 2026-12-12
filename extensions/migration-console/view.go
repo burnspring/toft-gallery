@@ -19,6 +19,9 @@ type View struct {
 	Caps   map[string]bool
 	Notice *Notice
 	Data   any
+	// Assistant is whether the Assistant tab is shown: an editor switched it
+	// on in Settings. Off by default (assistant.go).
+	Assistant bool
 }
 
 type Notice struct {
@@ -36,7 +39,7 @@ type SetupStep struct {
 	Title string
 	Body  string
 	Done  bool
-	// Optional means the install works without it. Exactly one step is.
+	// Optional means the install works without it: email and the assistant.
 	Optional bool
 	// Unknown means this app cannot see whether it was done. It renders as
 	// *not recorded* rather than as outstanding, because claiming a step is
@@ -149,7 +152,8 @@ func (c *Console) tickStep(ctx context.Context, refused string) SetupStep {
 
 func (c *Console) view(r *http.Request, title, nav string, caller Caller, data any) View {
 	return View{Title: title, Nav: nav, Caller: caller, Data: data,
-		Caps: c.capabilities(r.Context())}
+		Caps:      c.capabilities(r.Context()),
+		Assistant: caller.Viewer != nil && c.assistantOn(r.Context())}
 }
 
 // setupSteps is /health's content, and it is also what an empty state shows
@@ -234,6 +238,14 @@ func (c *Console) setupSteps(ctx context.Context, caller Caller, caps map[string
 			Title:    "Attach an email connection",
 			Body:     "Lets the console email requesters when a migration finishes, and an administrators’ group when something fails.",
 			Done:     caps["email"],
+			Optional: true,
+		},
+		{
+			Title: "Turn on the assistant",
+			Body: "A chat that answers questions about migrations and prepares a request for the person to " +
+				"check and submit. A Toft administrator attaches a model connection to this app, then one of " +
+				"this console’s editors switches it on in Settings.",
+			Done:     c.assistantOn(ctx) && len(c.modelLabels(ctx)) > 0,
 			Optional: true,
 		},
 	}

@@ -76,6 +76,9 @@ type Console struct {
 	viewers *ttlCache[*Viewer]
 	caps    *ttlCache[map[string]bool]
 	ticks   *ttlCache[*tickRun]
+	// models is what GET /api/v1/app/models last said this app may call, for
+	// the assistant (assistant.go). Nil-safe, like the others.
+	models *ttlCache[[]modelLabel]
 }
 
 // newConsole opens the ledger and assembles the app, for either entrypoint.
@@ -105,6 +108,7 @@ func newConsole(ctx context.Context, cfg Config) (*Console, func()) {
 		viewers: newTTLCache[*Viewer](viewerTTL),
 		caps:    newTTLCache[map[string]bool](appWideTTL),
 		ticks:   newTTLCache[*tickRun](viewerTTL),
+		models:  newTTLCache[[]modelLabel](appWideTTL),
 	}, store.Close
 }
 

@@ -1,0 +1,52 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="pagehead"><div><h1>Assistant</h1>
+  <p>Ask about your migrations, or describe one and it prepares the request form for you to check and submit.
+     It sees what you can see here and can’t submit, approve or cancel anything.</p></div></div>
+
+{{if $d.Why}}
+  {{template "_notice" dict "Tone" "attention" "Title" "The assistant can’t answer yet" "Body" $d.Why}}
+{{else}}
+<div class="card measure">
+  <div class="body">
+    <div id="chat">{{template "chat" $d}}</div>
+    <p class="hint xs">Answers come from {{$d.Model}}, through Toft’s model gateway. Check what it prepares before you submit.
+       The conversation isn’t saved; leaving this page clears it.</p>
+  </div>
+</div>
+{{end}}
+{{end}}
+
+{{define "chat"}}
+<div class="assistant-log" aria-live="polite">
+  {{if not .Turns}}
+    <p class="muted small">Try “What’s waiting on me?”, “Why did my last migration fail?” or
+       “Send the current release of orders-viewer to Stage, it fixes the date filter.”</p>
+  {{end}}
+  {{range .Turns}}
+    <div class="assistant-turn {{.Role}}{{if .Error}} error{{end}}">
+      <div class="assistant-who xs muted">{{if eq .Role "user"}}You{{else}}Assistant{{end}}</div>
+      <div class="assistant-text">{{.Text}}</div>
+      {{if .Link}}
+        <div class="assistant-proposal">
+          <div class="small">{{.LinkLabel}}</div>
+          <a class="btn primary" href="{{url .Link}}">Review and submit</a>
+        </div>
+      {{end}}
+    </div>
+  {{end}}
+</div>
+<form class="assistant-form" hx-post="{{url "/assistant"}}" hx-target="#chat" hx-swap="innerHTML"
+      hx-disabled-elt="find button">
+  <input type="hidden" name="transcript" value="{{.Transcript}}">
+  <label for="amsg">Message</label>
+  <textarea id="amsg" name="message" rows="2" maxlength="2000" required
+            placeholder="Ask about a migration, or describe one…"
+            onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit();}"></textarea>
+  <div class="spread">
+    <span class="hint xs assistant-busy">Thinking…</span>
+    <button class="primary" type="submit">Send</button>
+  </div>
+</form>
+<script>(function(){var l=document.querySelector('.assistant-log');if(l)l.scrollTop=l.scrollHeight;var t=document.getElementById('amsg');if(t&&document.querySelector('.assistant-turn'))t.focus();})();</script>
+{{end}}

@@ -452,6 +452,19 @@ dialog.palette input:focus-visible { outline: none; }
  * and this is only the focus affordance for j/k. */
 tr[data-row].kbfocus { background: var(--accent); }
 
+/* The assistant: a transcript and one box. The model's words are text, never
+ * markup — html/template escapes them and pre-wrap keeps their line breaks. */
+.assistant-log { display: flex; flex-direction: column; gap: 12px; max-height: 60vh; overflow-y: auto; margin-bottom: 14px; }
+.assistant-turn { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.assistant-turn.user { background: var(--muted); }
+.assistant-turn.error { background: var(--danger-surface); border-color: var(--danger-border); color: var(--danger-text); }
+.assistant-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-proposal { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--info-border); background: var(--info-surface);
+  border-radius: var(--radius-sm); display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.assistant-form { display: flex; flex-direction: column; gap: 8px; }
+.assistant-busy { visibility: hidden; }
+.assistant-form.htmx-request .assistant-busy { visibility: visible; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

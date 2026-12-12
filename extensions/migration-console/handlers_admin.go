@@ -417,6 +417,10 @@ type SettingsData struct {
 	Groups   []Group
 	EmailOn  bool
 	Refusal  string
+	// Models is what this app may call through Toft's model gateway; empty
+	// means the assistant's settings are not offered (absent, not off).
+	Models      []modelLabel
+	ModelsKnown bool
 }
 
 func (c *Console) handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -436,6 +440,9 @@ func (c *Console) handleSettings(w http.ResponseWriter, r *http.Request) {
 	// notification settings are not in the interface at all — not greyed with a
 	// tooltip, not a switch that fails on save.
 	data.EmailOn = v.Caps["email"]
+	if labels := c.modelLabels(r.Context()); labels != nil {
+		data.Models, data.ModelsKnown = labels, true
+	}
 	v.Data = data
 	c.render.page(w, http.StatusOK, "settings", v)
 }
@@ -502,6 +509,12 @@ func (c *Console) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	_ = c.store.SetSetting(ctx, SettingPrivateRangesOK, trimForm(r, "private_ranges_allowed"))
 	_ = c.store.SetSetting(ctx, SettingNotifyByDefault, boolValue(r.FormValue("notify_by_default")))
 	_ = c.store.SetSetting(ctx, SettingRequireNoteOnNew, boolValue(r.FormValue("require_note")))
+	// The assistant's two fields are on the form only when a model is
+	// attached; a save from a page without them leaves them as they were.
+	if r.Form.Has("assistant_shown") {
+		_ = c.store.SetSetting(ctx, SettingAssistantOn, boolValue(r.FormValue("assistant_enabled")))
+		_ = c.store.SetSetting(ctx, SettingAssistantModel, trimForm(r, "assistant_model"))
+	}
 
 	_ = c.store.WriteEvent(ctx, Event{Action: "settings.changed",
 		ActorID: caller.ID(), ActorName: caller.Name()})

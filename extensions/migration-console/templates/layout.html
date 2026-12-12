@@ -26,6 +26,9 @@
       <span>· change requests</span></a>
     <nav class="topnav" aria-label="Sections">
       <a href="{{url "/"}}" {{if eq .Nav "queue"}}aria-current="page"{{end}}>Requests</a>
+      {{if .Assistant}}
+      <a href="{{url "/assistant"}}" {{if eq .Nav "assistant"}}aria-current="page"{{end}}>Assistant</a>
+      {{end}}
       {{if .Caller.Editor}}
       <a href="{{url "/targets"}}" {{if eq .Nav "targets"}}aria-current="page"{{end}}>Targets</a>
       <a href="{{url "/reviewers"}}" {{if eq .Nav "reviewers"}}aria-current="page"{{end}}>Reviewers</a>

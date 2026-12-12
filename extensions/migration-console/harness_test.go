@@ -286,6 +286,13 @@ type harness struct {
 	users                        map[string]Viewer
 	mailMu                       sync.Mutex
 	mails                        []string
+
+	// The model gateway, for the assistant: the labels this app may call, and
+	// a script that answers each call. Calls records every body it was sent.
+	models    []modelLabel
+	modelFn   func(kind string, body map[string]any) (int, any)
+	modelMu   sync.Mutex
+	modelSeen []map[string]any
 }
 
 const (
@@ -325,6 +332,31 @@ func newHarness(t *testing.T) *harness {
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = io.WriteString(w, `{}`)
 	})
+	home.HandleFunc("GET /api/v1/app/models", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"models": hs.models})
+	})
+	model := func(kind string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if kind == modelKindBedrock {
+				body["label"] = r.PathValue("label")
+			}
+			hs.modelMu.Lock()
+			hs.modelSeen = append(hs.modelSeen, body)
+			fn := hs.modelFn
+			hs.modelMu.Unlock()
+			if fn == nil || r.Header.Get("Authorization") != "Bearer app-token" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			status, out := fn(kind, body)
+			w.WriteHeader(status)
+			_ = json.NewEncoder(w).Encode(out)
+		}
+	}
+	home.HandleFunc("POST /api/v1/app/models/openrouter/chat/completions", model(modelKindOpenRouter))
+	home.HandleFunc("POST /api/v1/app/models/bedrock/model/{label}/converse", model(modelKindBedrock))
 	homeSrv := httptest.NewServer(home)
 	t.Cleanup(homeSrv.Close)
 
