@@ -15,6 +15,7 @@
     {{else}}
       <div class="empty">
         <h3>The source hasn’t been added</h3>
+        <p><a href="#targetform">Add it with the form below</a>, choosing <em>This install, as the source</em>.</p>
         <p>Mint a deploy key on this install with the <strong>read</strong> scope and add it below.
            The console uses it only to read releases.</p>
         {{if $d.OwnAddress}}<p>Use <code>{{$d.OwnAddress}}</code> as the source’s address. It’s the
@@ -43,7 +44,7 @@
 
   {{$e := $d.Editing}}
   <form class="card measure" id="targetform" method="post" action="{{url "/targets"}}">
-    <div class="cardhead"><h2>{{if $e}}Editing {{$e.Label}}{{else}}Add a target{{end}}</h2>
+    <div class="cardhead"><h2>{{if $e}}Editing {{$e.Label}}{{else if not $d.Source}}Add this install as the source{{else}}Add a target{{end}}</h2>
       {{if $e}}<a class="small" style="margin-left:auto" href="{{url "/targets"}}">Add a new one instead</a>{{end}}</div>
     <div class="body stack">
       {{if $e}}<input type="hidden" name="id" value="{{$e.ID}}">{{end}}
