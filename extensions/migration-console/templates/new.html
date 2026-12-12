@@ -49,10 +49,8 @@
       <p class="hint">Targets that take releases from {{with index $d.PromoteTargets 0}}{{.RequiresLabel}}{{end}}.</p>
     </div>
 
-    {{if $d.ReviewOff}}
-    <div id="targetinfo" hx-get="{{url "/target-info"}}" hx-trigger="load, change from:#target"
-         hx-include="#target, [name=promoted_from]"></div>
-    {{end}}
+    <div id="targetinfo" hx-get="{{url "/target-info"}}{{if $d.DestSlug}}?slug={{$d.DestSlug}}{{end}}"
+         hx-trigger="load, change from:#target" hx-include="#target, [name=promoted_from]"></div>
 
     <div class="field">
       <label for="reason">Reason</label>
@@ -66,7 +64,7 @@
     </div>
     {{end}}
 
-    {{template "moreoptions" dict "D" $d "Placeholder" $p.DestinationSlug "Hint" (printf "Leave blank for the name used there last time, or %s." $p.DestinationSlug)}}
+    {{template "moreoptions" dict "D" $d}}
 
     <div class="inline">
       <button class="primary" type="submit">{{if $d.ReviewOff}}Submit{{else}}Submit for review{{end}}</button>
@@ -127,10 +125,8 @@
       {{end}}
     </div>
 
-    {{if $d.ReviewOff}}
-    <div id="targetinfo" hx-get="{{url "/target-info"}}" hx-trigger="load, change from:#target, change from:#app"
-         hx-include="#target, #app"></div>
-    {{end}}
+    <div id="targetinfo" hx-get="{{url "/target-info"}}{{if $d.DestSlug}}?slug={{$d.DestSlug}}{{end}}"
+         hx-trigger="load, change from:#target, change from:#app" hx-include="#target, #app"></div>
 
     <div class="field">
       <label for="reason">Reason</label>
@@ -144,7 +140,7 @@
     </div>
     {{end}}
 
-    {{template "moreoptions" dict "D" $d "Placeholder" "Same as here" "Hint" "Leave blank to keep the name it has there, or this app’s own name. The approver can change it."}}
+    {{template "moreoptions" dict "D" $d}}
 
     <div class="inline">
       <button class="primary" type="submit">{{if $d.ReviewOff}}Submit{{else}}Submit for review{{end}}</button>
@@ -206,24 +202,17 @@
      <details> are still submitted. */}}
 {{define "moreoptions"}}
 {{$d := .D}}
-<details class="more" {{if or $d.DestSlug $d.DestVisibility (and $d.Note (not $d.NoteRequired))}}open{{end}}>
+<details class="more" {{if or $d.DestVisibility (and $d.Note (not $d.NoteRequired))}}open{{end}}>
   <summary>More options</summary>
   <div class="stack">
-    <div class="row">
-      <div class="field">
-        <label for="slug">Name on the target</label>
-        <input id="slug" name="destination_slug" type="text" placeholder="{{.Placeholder}}" value="{{$d.DestSlug}}">
-        <p class="hint">{{.Hint}}</p>
-      </div>
-      <div class="field">
-        <label for="vis">Visibility on the target</label>
-        <select id="vis" name="destination_visibility">
-          <option value="" {{if eq $d.DestVisibility ""}}selected{{end}}>Leave as it is</option>
-          <option value="private" {{if eq $d.DestVisibility "private"}}selected{{end}}>Private</option>
-          <option value="authenticated" {{if eq $d.DestVisibility "authenticated"}}selected{{end}}>Signed-in viewers</option>
-          <option value="public" {{if eq $d.DestVisibility "public"}}selected{{end}}>Public</option>
-        </select>
-      </div>
+    <div class="field">
+      <label for="vis">Visibility on the target</label>
+      <select id="vis" name="destination_visibility">
+        <option value="" {{if eq $d.DestVisibility ""}}selected{{end}}>Leave as it is</option>
+        <option value="private" {{if eq $d.DestVisibility "private"}}selected{{end}}>Private</option>
+        <option value="authenticated" {{if eq $d.DestVisibility "authenticated"}}selected{{end}}>Signed-in viewers</option>
+        <option value="public" {{if eq $d.DestVisibility "public"}}selected{{end}}>Public</option>
+      </select>
     </div>
     {{if not $d.NoteRequired}}
     <div class="field">
@@ -242,7 +231,15 @@
 {{define "targetinfo"}}
 {{if .Target}}
 <div class="stack">
+  <div class="field">
+    <label for="slug">Name on {{.Target.Label}}</label>
+    <input id="slug" name="destination_slug" type="text" required value="{{.Slug}}">
+    <p class="hint">{{if .Existing}}The app is already there under its current name; a different name renames it.
+       {{else}}A new app is created there with this name.{{end}}</p>
+  </div>
+  {{if .ReviewOff}}
   <p class="hint">Review is off, so this is approved and sent to {{.Target.Label}} as soon as you submit.</p>
+  {{end}}
   {{if .NeedGroup}}
   {{if .Groups}}
   <div class="field">

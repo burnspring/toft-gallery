@@ -507,13 +507,7 @@ func (c *Console) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 	link, _ := c.store.FindLink(ctx, targetID, appID)
 	destSlug := sanitizeSlug(trimForm(r, "destination_slug"))
 	if destSlug == "" {
-		if link != nil && link.TargetAppSlug != "" {
-			destSlug = link.TargetAppSlug
-		} else if sameInstall(target, source) {
-			destSlug = sameInstallSlug(app.Slug, target.Label)
-		} else {
-			destSlug = app.Slug
-		}
+		destSlug = defaultSlug(link, target, source, app.Slug, "")
 	}
 
 	req := &Request{
@@ -685,16 +679,7 @@ func (c *Console) createPromotion(w http.ResponseWriter, r *http.Request, caller
 	source, _ := c.store.SourceTarget(ctx)
 	destSlug := sanitizeSlug(trimForm(r, "destination_slug"))
 	if destSlug == "" {
-		switch {
-		case link != nil && link.TargetAppSlug != "":
-			destSlug = link.TargetAppSlug
-		case sameInstall(target, source):
-			destSlug = sameInstallSlug(upstream.SourceAppSlug, target.Label)
-		case upstream.DestinationSlug != "":
-			destSlug = upstream.DestinationSlug
-		default:
-			destSlug = upstream.SourceAppSlug
-		}
+		destSlug = defaultSlug(link, target, source, upstream.SourceAppSlug, upstream.DestinationSlug)
 	}
 
 	req := &Request{
@@ -758,41 +743,79 @@ func (c *Console) recordPromotionChecks(ctx context.Context, req, upstream *Requ
 		Tool: "Toft SBOM", Status: status, Summary: summary, RanAt: &now})
 }
 
-// TargetInfo is what the request form says under the target when review is off.
+// defaultSlug is what an app is called on a target when nobody typed a name:
+// the name it has there already (so a rename carries to the next request);
+// on this same install, its own name with the target's label, because its own
+// is taken; the name a promotion's upstream request used; or its own name.
+func defaultSlug(link *Link, target, source *Target, appSlug, upstreamSlug string) string {
+	switch {
+	case link != nil && link.TargetAppSlug != "":
+		return link.TargetAppSlug
+	case sameInstall(target, source):
+		return sameInstallSlug(appSlug, target.Label)
+	case upstreamSlug != "":
+		return upstreamSlug
+	}
+	return appSlug
+}
+
+// TargetInfo is what the request form shows once an app and a target are
+// chosen: the name the app will have there, and with review off, what a
+// reviewer would otherwise have decided.
 type TargetInfo struct {
 	Target    *Target
+	Slug      string
+	Existing  bool
+	ReviewOff bool
 	NeedGroup bool
 	Groups    []Group
 	Why       string
 }
 
-// handleTargetInfo is the fragment under the target on the request form. With
-// review on it is empty: the reviewer chooses the owning group. With review
-// off there is nobody to choose it, so a first migration to a target that
-// fixes no group asks the requester here, from that install's directory.
+// handleTargetInfo is the fragment under the target on the request form: the
+// name the app will have there, shown and editable rather than left to a
+// default nobody can see. With review off there is nobody to choose the owning
+// group either, so a first migration to a target that fixes none asks here.
+// Empty until both an app and a target are chosen.
 func (c *Console) handleTargetInfo(w http.ResponseWriter, r *http.Request) {
 	caller := c.resolveCaller(r)
 	ctx := r.Context()
 	q := r.URL.Query()
-	if caller.Viewer == nil || !c.reviewOff(ctx) {
+	if caller.Viewer == nil {
 		return
 	}
 	target, _ := c.store.GetTarget(ctx, q.Get("target_id"))
 	if target == nil || target.Kind != TargetKindTarget {
 		return
 	}
-	appID := q.Get("app_id")
+	var appID, appSlug, upstreamSlug string
 	if id := q.Get("promoted_from"); id != "" {
-		if up, _ := c.store.GetRequest(ctx, id); up != nil {
-			appID = up.SourceAppID
+		up, _ := c.store.GetRequest(ctx, id)
+		if up == nil {
+			return
+		}
+		appID, appSlug, upstreamSlug = up.SourceAppID, up.SourceAppSlug, up.DestinationSlug
+	} else if appID = q.Get("app_id"); appID != "" {
+		apps, _, _ := c.raisableApps(ctx, caller)
+		for _, a := range apps {
+			if a.ID == appID {
+				appSlug = a.Slug
+			}
 		}
 	}
-	info := TargetInfo{Target: target}
-	if appID != "" && target.DefaultOwnerGroupID == "" {
-		if link, _ := c.store.FindLink(ctx, target.ID, appID); link == nil {
-			info.NeedGroup = true
-			info.Groups, info.Why = c.targetGroups(ctx, target)
-		}
+	if appSlug == "" {
+		return
+	}
+	link, _ := c.store.FindLink(ctx, target.ID, appID)
+	source, _ := c.store.SourceTarget(ctx)
+	info := TargetInfo{Target: target, Existing: link != nil, ReviewOff: c.reviewOff(ctx),
+		Slug: sanitizeSlug(q.Get("slug"))}
+	if info.Slug == "" {
+		info.Slug = defaultSlug(link, target, source, appSlug, upstreamSlug)
+	}
+	if info.ReviewOff && link == nil && target.DefaultOwnerGroupID == "" {
+		info.NeedGroup = true
+		info.Groups, info.Why = c.targetGroups(ctx, target)
 	}
 	c.render.fragment(w, "new", "targetinfo", info)
 }

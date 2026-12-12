@@ -595,3 +595,26 @@ func TestReviewCanBeTurnedOffInSettings(t *testing.T) {
 		t.Error("ticking the box did not turn review back on")
 	}
 }
+
+// The name an app gets on the target is shown on the request form, filled
+// with what it will actually be, and whatever the requester types is used.
+func TestTheNameOnTheTargetIsShownAndEditable(t *testing.T) {
+	hs := newHarness(t)
+	hs.source.release("orders", "orders", "ada", orders)
+	body := hs.do("ada", RoleViewer, "GET", "/target-info?target_id=t-stage&app_id=orders", nil).Body.String()
+	if !strings.Contains(body, `name="destination_slug"`) || !strings.Contains(body, `value="orders"`) {
+		t.Fatalf("the form doesn't show the name the app will have:\n%s", body)
+	}
+	if !strings.Contains(hs.do("ada", RoleViewer, "GET", "/target-info?target_id=t-stage&app_id=orders&slug=orders-v2", nil).Body.String(), `value="orders-v2"`) {
+		t.Error("a prefilled name isn't kept")
+	}
+	w := hs.do("ada", RoleViewer, "POST", "/requests/new", url.Values{"app_id": {"orders"},
+		"deployment_id": {hs.source.deploys["orders"][0].ID}, "target_id": {"t-stage"},
+		"reason": {"r"}, "destination_slug": {"Orders Staging"}})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("raising: %s", refusal(w))
+	}
+	if got := hs.newest().DestinationSlug; got != "orders-staging" {
+		t.Fatalf("the typed name became %q", got)
+	}
+}

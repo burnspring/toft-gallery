@@ -170,17 +170,16 @@
           {{end}}
         </div>
         {{end}}
+        <div class="field">
+          <label for="dslug">Name on {{if $d.Target}}{{$d.Target.Label}}{{else}}the target{{end}}</label>
+          <input id="dslug" name="destination_slug" value="{{$d.DestinationSlug}}" required>
+        </div>
         <p class="small">Approving sends release <strong class="mono">{{relref $d.SourceReleaseLabel}}</strong>
-           to {{if $d.Target}}<strong>{{$d.Target.Label}}</strong>{{else}}the target{{end}} as
-           <strong class="mono">{{$d.DestinationSlug}}</strong>.</p>
+           to {{if $d.Target}}<strong>{{$d.Target.Label}}</strong>{{else}}the target{{end}}.</p>
         <details class="more">
-        <summary>Change the name or visibility, schedule it, or add a note</summary>
+        <summary>Change the visibility, schedule it, or add a note</summary>
         <div class="stack">
         <div class="row">
-          <div class="field">
-            <label for="dslug">Name on the target</label>
-            <input id="dslug" name="destination_slug" value="{{$d.DestinationSlug}}">
-          </div>
           <div class="field">
             <label for="dvis">Visibility on the target</label>
             <select id="dvis" name="destination_visibility">
@@ -341,9 +340,7 @@
        <strong>{{.DestinationVisibility}}</strong>{{end}}.</p>
     {{if .Reason}}<div style="white-space:pre-wrap;margin-top:10px">{{.Reason}}</div>{{end}}
     {{if .MayEditDestination}}
-    <details class="more">
-    <summary>Change the name or visibility</summary>
-    <form class="row" hx-post="{{url (printf "/requests/%s/destination" .ID)}}"
+    <form class="row" style="margin-top:12px" hx-post="{{url (printf "/requests/%s/destination" .ID)}}"
           hx-target="#destination" hx-swap="outerHTML">
       <div class="field">
         <label for="ds">Name on the target</label>
@@ -360,9 +357,8 @@
       </div>
       <div class="field" style="flex:0 0 auto;align-self:end"><button type="submit">Save</button></div>
     </form>
-    <p class="hint">The requester and reviewers can change these until it’s decided. The change
+    <p class="hint">The requester and reviewers can change these until it’s decided. The name
        carries over to later requests for this app and target.</p>
-    </details>
     {{end}}
   </div>
 </div>
