@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -585,6 +586,58 @@ func (s *Store) AppsSomeoneWasAddedTo(ctx context.Context, userID string) (map[s
 //
 // Most recent wins, so a person who changed their display name reads as the
 // name they have now.
+// PeopleGroups is each seen person's group ids.
+func (s *Store) PeopleGroups(ctx context.Context) (map[string][]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT user_id, group_ids FROM mc_people`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var id, raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		var g []string
+		_ = json.Unmarshal([]byte(raw), &g)
+		out[id] = g
+	}
+	return out, rows.Err()
+}
+
+// DeleteRequest removes a request — its notes, documents, checks, owners and
+// kept bundle go with it by cascade — **if it still reads `from`**, so a tick
+// that has just claimed it wins. The ledger keeps the event written here, and
+// every earlier one: mc_events has no foreign key to the request on purpose.
+// A request another one promotes is refused: the promotion names it as where
+// its bytes came from.
+func (s *Store) DeleteRequest(ctx context.Context, id, from string, ev Event) (deleted bool, promotedBy int64, err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, 0, err
+	}
+	defer tx.Rollback(ctx)
+	err = tx.QueryRow(ctx, `SELECT seq FROM mc_requests WHERE promoted_from=$1 ORDER BY seq LIMIT 1`, id).Scan(&promotedBy)
+	if err == nil {
+		return false, promotedBy, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return false, 0, err
+	}
+	tag, err := tx.Exec(ctx, `DELETE FROM mc_requests WHERE id=$1 AND status=$2`, id, from)
+	if err != nil {
+		return false, 0, err
+	}
+	if tag.RowsAffected() == 0 {
+		return false, 0, nil
+	}
+	if err := writeEventTx(ctx, tx, ev); err != nil {
+		return false, 0, err
+	}
+	return true, 0, tx.Commit(ctx)
+}
+
 func (s *Store) KnownPeople(ctx context.Context) ([]Person, error) {
 	rows, err := s.pool.Query(ctx, `
 		WITH seen AS (
@@ -972,10 +1025,12 @@ func (s *Store) AppEvents(ctx context.Context, appID string) ([]Event, error) {
 // SeePerson records somebody who opened the console, so KnownPeople offers them
 // before they have taken part in anything.
 func (s *Store) SeePerson(ctx context.Context, p Person) error {
+	groups, _ := json.Marshal(append([]string{}, p.Groups...))
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO mc_people (user_id, name, email, seen_at) VALUES ($1, $2, $3, now())
-		ON CONFLICT (user_id) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, seen_at = now()`,
-		p.ID, p.Name, p.Email)
+		INSERT INTO mc_people (user_id, name, email, seen_at, group_ids) VALUES ($1, $2, $3, now(), $4)
+		ON CONFLICT (user_id) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, seen_at = now(),
+			group_ids = EXCLUDED.group_ids`,
+		p.ID, p.Name, p.Email, string(groups))
 	if err != nil {
 		return err
 	}

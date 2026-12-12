@@ -287,3 +287,9 @@ ALTER TABLE mc_requests ADD COLUMN IF NOT EXISTS scanned_by_id text NOT NULL DEF
 ALTER TABLE mc_requests ADD COLUMN IF NOT EXISTS scanned_by_name text NOT NULL DEFAULT '';
 ALTER TABLE mc_requests ADD COLUMN IF NOT EXISTS scanned_at timestamptz;
 ALTER TABLE mc_requests ADD COLUMN IF NOT EXISTS scan_summary text NOT NULL DEFAULT '';
+
+-- The groups each person was in when the console last saw them, as a JSON
+-- array of ids. The console may not read a group's roster, so this is how it
+-- knows who is in an app's owning group: offered first when a request gains
+-- an owner, never a gate.
+ALTER TABLE mc_people ADD COLUMN IF NOT EXISTS group_ids text NOT NULL DEFAULT '[]';

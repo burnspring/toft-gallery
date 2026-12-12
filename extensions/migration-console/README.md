@@ -40,10 +40,21 @@ Gallery on the **source** install, then completes a short setup.
 - **Notes and documents in two places.** A standing note and standing documents
   on the app, which every request for it inherits; and a note and documents on
   each request, for that release.
-- **The requester can add other people to a request.** They can read it, watch
-  it, and raise the next migration request for the same app.
+- **A request has owners.** The requester is the first; any owner, or one of
+  the console's editors, can add more — on an open request or a finished one —
+  picked from the people who have used the console, with the app's own owners
+  (its owner and its owning group's members) listed first. An owner can do what
+  the requester can: follow it, change it while it's open, withdraw or cancel
+  it, delete it, add owners, and raise the next request for the app; and gets
+  the requester's emails.
+- **Requests can be deleted.** An owner can delete a request that hasn't
+  deployed; the console's editors can delete any request except one being sent
+  right now. The request number is typed back to confirm. The request, its
+  notes and documents go; the history keeps a record that it existed and who
+  deleted it, and an app it deployed stays deployed. A request another one was
+  promoted from can't be deleted until that promotion is.
 - **An approved migration can be called off.** Until the push starts, a reviewer
-  or the person who raised it can cancel it, with a reason. *Cancelled* is a
+  or one of the request's owners can cancel it, with a reason. *Cancelled* is a
   state of its own, not a wording: withdrawn is before anybody decided,
   rejected is a reviewer saying no, and cancelled is a change that was approved
   and then stopped. A year later those are three different answers.

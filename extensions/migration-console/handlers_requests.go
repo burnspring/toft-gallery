@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -141,6 +142,10 @@ func (c *Console) handleQueue(w http.ResponseWriter, r *http.Request) {
 
 	v := c.view(r, "Requests", "queue", caller, data)
 	v.Setup = c.setupSteps(ctx, caller, v.Caps)
+	if n, err := strconv.ParseInt(r.URL.Query().Get("deleted"), 10, 64); err == nil && n > 0 {
+		v.Notice = &Notice{Tone: "info", Title: fmt.Sprintf("Request #%d was deleted", n),
+			Body: "The history keeps a record that it existed and who deleted it."}
+	}
 	c.render.page(w, http.StatusOK, "queue", v)
 }
 

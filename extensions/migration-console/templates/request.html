@@ -355,7 +355,7 @@
 
   {{template "people" $d}}
 
-  {{if or $d.MayWithdraw $d.MayCancel}}
+  {{if or $d.MayWithdraw $d.MayCancel $d.MayDelete}}
   <div class="card">
     <div class="body stack">
       {{if $d.MayWithdraw}}
@@ -391,6 +391,22 @@
         <button type="submit">Migrate now instead</button>
         <p class="hint">Removes the schedule and starts the migration now. To stop it, use Cancel above.</p>
       </form>
+      {{end}}
+      {{if $d.MayDelete}}
+      {{/* Type-to-confirm: the one action here nothing undoes. */}}
+      <details class="more">
+        <summary>Delete this request…</summary>
+        <form method="post" action="{{url (printf "/requests/%s/delete" $d.ID)}}" class="stack">
+          <p class="small">This removes the request with its notes and documents.
+            {{if eq $d.Status "deployed"}}{{$d.DestinationSlug}} stays deployed{{if $d.Target}} on {{$d.Target.Label}}{{end}}; only the request goes.{{end}}
+            The history keeps a record that it existed and who deleted it.</p>
+          <div class="field">
+            <label for="del-confirm">Type {{$d.Seq}} to confirm</label>
+            <input id="del-confirm" name="confirm" required autocomplete="off" inputmode="numeric">
+          </div>
+          <div><button class="danger" type="submit">Delete request #{{$d.Seq}}</button></div>
+        </form>
+      </details>
       {{end}}
     </div>
   </div>
@@ -614,7 +630,7 @@
       <li>
         <a class="name" href="{{url (printf "/attachments/%s" .ID)}}">{{.Filename}}</a>
         <span class="muted xs">{{bytes .SizeBytes}} · {{.UploadedByName}} · {{ago .UploadedAt}}</span>
-        <span class="mono xs muted" style="margin-left:auto" title="sha256">{{short 12 .SHA256}}…</span>
+        <span class="mono xs muted push-right" title="sha256">{{short 12 .SHA256}}…</span>
         {{if and $.MayEdit (not $.ScannedByID) (or (eq .UploadedByID $.Me) $.MeEditor)}}
         <form hx-post="{{url (printf "/attachments/%s/delete" .ID)}}" hx-target="#attachments" hx-swap="outerHTML">
           <button class="small" type="submit">Remove</button>
@@ -651,18 +667,20 @@
 {{end}}
 
 {{define "people"}}
-{{if or .Viewers .MayAddPeople}}
+{{/* One list of owners. The requester is the first; everyone added may do what
+     they may — follow it, change it while it's open, withdraw or delete it, add
+     owners, raise the app's next request — and gets the same mail. Picked from
+     the people this console knows, never typed in as an id. */}}
 <div class="card" id="people">
-  <div class="cardhead"><h2>People on this request</h2></div>
+  <div class="cardhead"><h2>Owners</h2></div>
   <div class="body">
-    <p class="small muted">{{.RequesterName}} raised it.</p>
-    {{if .Viewers}}
     <ul class="attachments">
+      <li><span class="name">{{.RequesterName}}</span> <span class="muted xs">Raised it</span></li>
       {{range .Viewers}}
       <li><span class="name">{{.UserName}}</span>
         <span class="muted xs">Added by {{.AddedByName}}, {{ago .AddedAt}}</span>
         {{if $.MayAddPeople}}
-        <form style="margin-left:auto" hx-post="{{url (printf "/requests/%s/viewers/%s/remove" $.ID .UserID)}}"
+        <form class="push-right" hx-post="{{url (printf "/requests/%s/viewers/%s/remove" $.ID .UserID)}}"
               hx-target="#people" hx-swap="outerHTML">
           <button class="small" type="submit">Remove</button>
         </form>
@@ -670,35 +688,36 @@
       </li>
       {{end}}
     </ul>
-    {{end}}
     {{if .MayAddPeople}}
     <details class="more bare">
-    <summary>Add someone</summary>
-    <form class="row" hx-post="{{url (printf "/requests/%s/viewers" .ID)}}"
+    <summary>Add an owner</summary>
+    {{if .Candidates}}
+    {{$owns := false}}{{range .Candidates}}{{if .OwnsApp}}{{$owns = true}}{{end}}{{end}}
+    <form class="inline" hx-post="{{url (printf "/requests/%s/viewers" .ID)}}"
           hx-target="#people" hx-swap="outerHTML">
-      <div class="field"><label for="uid">Toft user ID</label>
-        <input id="uid" name="user_id" required list="knownpeople" autocomplete="off">
-        {{/* A datalist and not a select. The console holds a read-scoped deploy
-             key, and a deploy key of either scope may read the group directory
-             and never the user one — so there is no list of everybody to offer,
-             and pretending otherwise would mean an empty picker where a working
-             text box used to be. What it can offer is everyone it already has a
-             name for: whoever has raised, decided or been named on a request
-             here. The field still takes any id, because somebody's first
-             involvement cannot have been recorded before it happened. */}}
-        <datalist id="knownpeople">
-          {{range $.People}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
-        </datalist>
-      </div>
-      <div class="field"><label for="uname">Name</label><input id="uname" name="user_name" placeholder="Shown in the history"></div>
-      <div class="field"><label for="uemail">Email</label><input id="uemail" name="user_email" placeholder="Optional"></div>
-      <div class="field" style="flex:0 0 auto;align-self:end"><button type="submit">Add</button></div>
+      <label class="sr" for="owner-pick">Person</label>
+      <select id="owner-pick" name="user_id" required>
+        <option value="">Choose someone…</option>
+        {{if $owns}}
+        <optgroup label="Owners of {{$.SourceAppName}}">
+          {{range .Candidates}}{{if .OwnsApp}}<option value="{{.ID}}">{{.Label}}{{if .Email}} · {{.Email}}{{end}}</option>{{end}}{{end}}
+        </optgroup>
+        {{end}}
+        <optgroup label="{{if $owns}}Others who’ve used this console{{else}}People who’ve used this console{{end}}">
+          {{range .Candidates}}{{if not .OwnsApp}}<option value="{{.ID}}">{{.Label}}{{if .Email}} · {{.Email}}{{end}}</option>{{end}}{{end}}
+        </optgroup>
+      </select>
+      <button type="submit">Add</button>
     </form>
-    <p class="hint">People you add can follow this request and raise later requests for this app.
-       {{if $.People}}Pick a suggestion or enter any Toft user ID.{{end}}</p>
+    <p class="hint">Preferably someone who owns or edits {{.SourceAppName}} on Toft{{if $owns}}; its owners are listed first{{end}}.
+       Anyone listed can be added. People appear here once they’ve opened this console.</p>
+    {{else}}
+    <p class="hint">Nobody else has opened this console yet. Ask the person to open it once, then add them here.</p>
+    {{end}}
     </details>
     {{end}}
   </div>
 </div>
 {{end}}
-{{end}}
+
+

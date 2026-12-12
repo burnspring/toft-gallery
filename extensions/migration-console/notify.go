@@ -65,10 +65,36 @@ func (c *Console) sendMail(ctx context.Context, to []string, subject, text strin
 // public app** — so this console is `private` or `authenticated`, and /health
 // says so rather than letting the first notification discover it.
 func (c *Console) notifyRequester(ctx context.Context, req *Request, subject, text string) {
-	if !req.NotifyRequester || req.RequesterEmail == "" {
+	c.notifyOwners(ctx, req, subject, text, false)
+}
+
+// notifyOwners tells the request's owners: the requester — when they asked to
+// be told, unless always says this can't wait for that box — and everybody
+// added as an owner, who was added to follow it.
+func (c *Console) notifyOwners(ctx context.Context, req *Request, subject, text string, always bool) {
+	var to []string
+	seen := map[string]bool{}
+	add := func(addr string) {
+		if k := strings.ToLower(strings.TrimSpace(addr)); k != "" && !seen[k] {
+			seen[k] = true
+			to = append(to, addr)
+		}
+	}
+	if req.NotifyRequester || always {
+		add(req.RequesterEmail)
+	}
+	owners, _ := c.store.ListRequestViewers(ctx, req.ID)
+	for _, o := range owners {
+		add(o.UserEmail)
+	}
+	if len(to) == 0 {
 		return
 	}
-	c.deliver(ctx, req, []string{req.RequesterEmail}, subject, text, "requester")
+	audience := "requester"
+	if len(owners) > 0 {
+		audience = "owners"
+	}
+	c.deliver(ctx, req, to, subject, text, audience)
 }
 
 // notifyFailure reaches the administrators' group named in settings, by the

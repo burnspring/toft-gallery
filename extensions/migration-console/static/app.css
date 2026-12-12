@@ -472,3 +472,4 @@ details.more.bare { border-top: 0; padding-top: 0; }
 th.pick, td.pick { width: 1px; min-width: 0; white-space: nowrap; }
 label.plain { display: inline; font-weight: inherit; margin: 0; }
 .spaced { margin-top: 6px; }
+.push-right { margin-left: auto; }

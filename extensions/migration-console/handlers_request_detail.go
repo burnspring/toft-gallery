@@ -37,8 +37,16 @@ type RequestData struct {
 	MayEdit            bool
 	MayEditDestination bool
 	MayAddPeople       bool
-	FastTrack          bool
-	Destination        string
+	// MayDelete: an owner, on a request that never deployed; a console editor
+	// on any request but one being pushed right now.
+	MayDelete bool
+	// Candidates is who may be made an owner, picked from people the console
+	// knows — never a typed id — with the app's own owners first. AppOwners
+	// says whether it could read who owns the app at all.
+	Candidates  []Candidate
+	AppOwners   bool
+	FastTrack   bool
+	Destination string
 
 	// TargetGroups is the group directory of the install this is going *to*,
 	// read with that target's own key, and it is only ever populated on the
@@ -164,7 +172,8 @@ func (c *Console) handleRequest(w http.ResponseWriter, r *http.Request) {
 	// **A reviewer may not approve their own request.** One comparison, and it
 	// is the feature.
 	data.MayDecide = caller.Reviewer && req.Status == StatusSubmitted && req.RequesterID != caller.ID()
-	data.MayWithdraw = req.RequesterID == caller.ID() && undecided(req.Status)
+	owner := isOwner(req, viewers, caller)
+	data.MayWithdraw = owner && undecided(req.Status)
 	// The scanning team's two buttons, while the request waits for its scan.
 	data.MayScan = caller.Scanner && req.Status == StatusScanning
 	// The note, the destination slug and the attachments stay editable for both
@@ -179,14 +188,17 @@ func (c *Console) handleRequest(w http.ResponseWriter, r *http.Request) {
 	// The scanning team reads and attaches; where the app lands is not theirs.
 	data.MayEditDestination = data.MayEdit && undecided(req.Status) &&
 		(req.RequesterID == caller.ID() || caller.Reviewer || caller.Editor || isViewer(viewers, caller.ID()))
-	data.MayAddPeople = !Terminal(req.Status) && (req.RequesterID == caller.ID() || caller.Editor)
+	// Owners may be added on a finished request too: a deployed migration is
+	// still somebody's to follow, and to raise the next one from.
+	data.MayAddPeople = owner || caller.Editor
+	data.MayDelete = mayDelete(req, owner, caller)
 	// **Cancelling is a different act from withdrawing, and a different one
 	// from dropping a schedule.** It undoes a decision somebody recorded, so it
 	// is open to the roster — and to the requester, because the person who
 	// asked for a change is usually the first to know it should not go, and
 	// making them find a reviewer during a release window is how a production
 	// push happens that everybody wanted to stop.
-	data.MayCancel = req.Status == StatusApproved && (caller.Reviewer || req.RequesterID == caller.ID())
+	data.MayCancel = req.Status == StatusApproved && (caller.Reviewer || owner)
 	if data.Target != nil {
 		data.FastTrack = data.Target.FastTrack
 	}
@@ -194,6 +206,7 @@ func (c *Console) handleRequest(w http.ResponseWriter, r *http.Request) {
 		data.TargetGroups, data.GroupsRefusal = c.targetGroups(ctx, data.Target)
 	}
 	if data.MayAddPeople {
+		data.Candidates, data.AppOwners = c.ownerCandidates(ctx, req, viewers)
 		data.People, _ = c.store.KnownPeople(ctx)
 	}
 	data.Destination = c.describeDestination(req, data.Link)
@@ -400,11 +413,9 @@ func (c *Console) handleScanFail(w http.ResponseWriter, r *http.Request) {
 	}
 	// Told whether or not they ticked "Email me when it finishes": that box is
 	// about the push, and this is the request stopping before it.
-	if req.RequesterEmail != "" {
-		c.deliver(ctx, req, []string{req.RequesterEmail}, "Your migration failed its security scan",
-			fmt.Sprintf("%s failed the security scan of the request to move %s to %s.\n\nWhat the scan found: %s\n\nThe reports are on the request. Fix it in a newer release, then use “Migrate a newer release” on the request to raise a new one.",
-				caller.Name(), req.SourceAppName, targetName, reason), "requester")
-	}
+	c.notifyOwners(ctx, req, "Your migration failed its security scan",
+		fmt.Sprintf("%s failed the security scan of the request to move %s to %s.\n\nWhat the scan found: %s\n\nThe reports are on the request. Fix it in a newer release, then use “Migrate a newer release” on the request to raise a new one.",
+			caller.Name(), req.SourceAppName, targetName, reason), true)
 	c.redirect(w, r, "/requests/"+req.ID)
 }
 
@@ -818,13 +829,13 @@ func (c *Console) handleReject(w http.ResponseWriter, r *http.Request) {
 
 func (c *Console) handleWithdraw(w http.ResponseWriter, r *http.Request) {
 	caller := c.resolveCaller(r)
-	req, _, ok := c.loadRequest(w, r, caller)
+	req, viewers, ok := c.loadRequest(w, r, caller)
 	if !ok {
 		return
 	}
-	if req.RequesterID != caller.ID() || !undecided(req.Status) {
+	if !isOwner(req, viewers, caller) || !undecided(req.Status) {
 		c.refuse(w, r, caller, http.StatusForbidden, "You can’t withdraw this request",
-			"Only the person who raised a request can withdraw it, and only before it’s decided.")
+			"Only the request’s owners can withdraw it, and only before it’s decided.")
 		return
 	}
 	// Conditional for the reason approval is: a decision that landed first stands.
@@ -864,14 +875,14 @@ func (c *Console) handleWithdraw(w http.ResponseWriter, r *http.Request) {
 // a record of nothing.
 func (c *Console) handleCancel(w http.ResponseWriter, r *http.Request) {
 	caller := c.resolveCaller(r)
-	req, _, ok := c.loadRequest(w, r, caller)
+	req, viewers, ok := c.loadRequest(w, r, caller)
 	if !ok {
 		return
 	}
 	ctx := r.Context()
-	if !caller.Reviewer && req.RequesterID != caller.ID() {
+	if !caller.Reviewer && !isOwner(req, viewers, caller) {
 		c.refuse(w, r, caller, http.StatusForbidden, "You can’t cancel this migration",
-			"Only reviewers and the person who raised the request can cancel an approved migration.")
+			"Only reviewers and the request’s owners can cancel an approved migration.")
 		return
 	}
 	switch req.Status {
@@ -1034,72 +1045,201 @@ func visibilityWord(v string) string {
 	return "visibility unchanged"
 }
 
-// handleAddViewer names somebody else on this request.
+// isOwner is the person who raised the request or somebody added to it: one
+// list of owners, every one of whom may do what the requester may.
+func isOwner(req *Request, viewers []RequestViewer, caller Caller) bool {
+	return caller.ID() != "" && (req.RequesterID == caller.ID() || isViewer(viewers, caller.ID()))
+}
+
+// mayDelete: an owner may delete a request that never deployed; a console
+// editor may delete any. Never one being pushed — the tick owns it until it
+// lands.
+func mayDelete(req *Request, owner bool, caller Caller) bool {
+	if req.Status == StatusDeploying {
+		return false
+	}
+	return caller.Editor || (owner && req.Status != StatusDeployed)
+}
+
+// Candidate is somebody who may be made an owner, and whether the console can
+// tell they own the app being migrated.
+type Candidate struct {
+	Person
+	OwnsApp bool
+}
+
+// ownerCandidates is everyone the console knows except the request's owners,
+// the app's own owners first: the person who owns it on this install, and the
+// members of its owning group the console has seen. The console's key may not
+// read who else may edit the app, so "owns it" is as far as the preference
+// goes — anybody on the list may be added.
+func (c *Console) ownerCandidates(ctx context.Context, req *Request, viewers []RequestViewer) ([]Candidate, bool) {
+	people, _ := c.store.KnownPeople(ctx)
+	groups, _ := c.store.PeopleGroups(ctx)
+	var app *App
+	if source, _ := c.store.SourceTarget(ctx); source != nil {
+		if p, err := c.platformFor(source); err == nil {
+			app, _ = p.App(ctx, req.SourceAppID)
+		}
+	}
+	taken := map[string]bool{req.RequesterID: true}
+	for _, v := range viewers {
+		taken[v.UserID] = true
+	}
+	var out []Candidate
+	for _, p := range people {
+		if taken[p.ID] {
+			continue
+		}
+		cd := Candidate{Person: p}
+		if app != nil {
+			cd.OwnsApp = app.OwnerID != "" && p.ID == app.OwnerID
+			for _, g := range groups[p.ID] {
+				cd.OwnsApp = cd.OwnsApp || (app.OwnerGroupID != "" && g == app.OwnerGroupID)
+			}
+		}
+		out = append(out, cd)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].OwnsApp && !out[j].OwnsApp })
+	return out, app != nil
+}
+
+// peopleFragment re-renders the owners card after a change.
+func (c *Console) peopleFragment(w http.ResponseWriter, r *http.Request, caller Caller, req *Request) {
+	ctx := r.Context()
+	viewers, _ := c.store.ListRequestViewers(ctx, req.ID)
+	data := RequestData{Request: *req, Viewers: viewers, Me: caller.ID(), MeEditor: caller.Editor,
+		MayAddPeople: isOwner(req, viewers, caller) || caller.Editor}
+	if data.MayAddPeople {
+		data.Candidates, data.AppOwners = c.ownerCandidates(ctx, req, viewers)
+	}
+	c.render.fragment(w, "request", "people", data)
+}
+
+// handleAddViewer makes somebody an owner of this request.
 //
-// They read it, they watch it, and — because they were trusted with this one —
-// they may raise the next request for the same source app. That last part is
-// the reason this is not simply a mailing list: a migration is usually a
-// team's, and a queue only its raiser can open is a queue somebody re-asks for
-// in a chat window.
+// They are picked from the people the console knows — everyone who has opened
+// it or been named on a request — and never typed in as a Toft id: a typo in
+// an id was an owner nobody could find. Their name and address are the
+// console's record of them, not the form's. On any request, finished or not.
 func (c *Console) handleAddViewer(w http.ResponseWriter, r *http.Request) {
 	caller := c.resolveCaller(r)
 	req, viewers, ok := c.loadRequest(w, r, caller)
 	if !ok {
 		return
 	}
-	if Terminal(req.Status) {
-		http.Error(w, "This request has already been decided.", http.StatusConflict)
-		return
-	}
-	if req.RequesterID != caller.ID() && !caller.Editor {
-		http.Error(w, "Only the person who raised a request can add people to it.", http.StatusForbidden)
+	if !isOwner(req, viewers, caller) && !caller.Editor {
+		http.Error(w, "Only the request’s owners and the console’s editors can add owners.", http.StatusForbidden)
 		return
 	}
 	_ = r.ParseForm()
 	id := trimForm(r, "user_id")
-	name := trimForm(r, "user_name")
-	if id == "" {
-		http.Error(w, "Enter a Toft user ID.", http.StatusUnprocessableEntity)
+	var who *Person
+	people, _ := c.store.KnownPeople(r.Context())
+	for i := range people {
+		if people[i].ID == id {
+			who = &people[i]
+		}
+	}
+	if who == nil {
+		http.Error(w, "Choose someone from the list.", http.StatusUnprocessableEntity)
 		return
 	}
-	if name == "" {
-		name = id
+	if id == req.RequesterID || isViewer(viewers, id) {
+		http.Error(w, who.Label()+" is already an owner of this request.", http.StatusConflict)
+		return
 	}
 	if err := c.store.AddRequestViewer(r.Context(), RequestViewer{
-		RequestID: req.ID, UserID: id, UserName: name,
-		UserEmail: trimForm(r, "user_email"), AddedByName: caller.Name()},
-		Event{Action: "request.person_added", ActorID: caller.ID(), ActorName: caller.Name(),
-			RequestID: req.ID, SourceAppID: req.SourceAppID, Detail: name}); err != nil {
+		RequestID: req.ID, UserID: who.ID, UserName: who.Label(),
+		UserEmail: who.Email, AddedByName: caller.Name()},
+		Event{Action: "request.owner_added", ActorID: caller.ID(), ActorName: caller.Name(),
+			RequestID: req.ID, SourceAppID: req.SourceAppID, Detail: who.Label()}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	viewers, _ = c.store.ListRequestViewers(r.Context(), req.ID)
-	people, _ := c.store.KnownPeople(r.Context())
-	c.render.fragment(w, "request", "people", RequestData{
-		Request: *req, Viewers: viewers, MayAddPeople: true, People: people})
+	if who.Email != "" && who.ID != caller.ID() {
+		c.deliver(r.Context(), req, []string{who.Email}, "You’re an owner of a migration request",
+			fmt.Sprintf("%s made you an owner of request #%d, moving %s. You can follow it, change it while it’s open, and raise the next request for the app.",
+				caller.Name(), req.Seq, req.SourceAppName), "new owner")
+	}
+	c.peopleFragment(w, r, caller, req)
 }
 
 func (c *Console) handleRemoveViewer(w http.ResponseWriter, r *http.Request) {
 	caller := c.resolveCaller(r)
-	req, _, ok := c.loadRequest(w, r, caller)
+	req, viewers, ok := c.loadRequest(w, r, caller)
 	if !ok {
 		return
 	}
-	if req.RequesterID != caller.ID() && !caller.Editor {
-		http.Error(w, "You don’t have permission to do that.", http.StatusForbidden)
+	if !isOwner(req, viewers, caller) && !caller.Editor {
+		http.Error(w, "Only the request’s owners and the console’s editors can remove owners.", http.StatusForbidden)
 		return
 	}
 	userID := r.PathValue("userID")
+	who := userID
+	for _, v := range viewers {
+		if v.UserID == userID {
+			who = v.UserName
+		}
+	}
 	if err := c.store.RemoveRequestViewer(r.Context(), req.ID, userID, Event{
-		Action: "request.person_removed", ActorID: caller.ID(), ActorName: caller.Name(),
-		RequestID: req.ID, SourceAppID: req.SourceAppID, Detail: userID}); err != nil {
+		Action: "request.owner_removed", ActorID: caller.ID(), ActorName: caller.Name(),
+		RequestID: req.ID, SourceAppID: req.SourceAppID, Detail: who}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	viewers, _ := c.store.ListRequestViewers(r.Context(), req.ID)
-	people, _ := c.store.KnownPeople(r.Context())
-	c.render.fragment(w, "request", "people", RequestData{
-		Request: *req, Viewers: viewers, MayAddPeople: true, People: people})
+	c.peopleFragment(w, r, caller, req)
+}
+
+// handleDeleteRequest removes a request and keeps the record that it existed.
+//
+// An owner may delete one that never deployed; a console editor any. The
+// confirmation is the request's number typed back, because this is the one
+// action here nothing undoes. A deployed request's app on the target is not
+// touched — deleting the paperwork does not un-ship anything, and the link
+// that binds the two apps stays.
+func (c *Console) handleDeleteRequest(w http.ResponseWriter, r *http.Request) {
+	caller := c.resolveCaller(r)
+	req, viewers, ok := c.loadRequest(w, r, caller)
+	if !ok {
+		return
+	}
+	if !mayDelete(req, isOwner(req, viewers, caller), caller) {
+		why := "Owners can delete a request that hasn’t deployed; the console’s editors can delete any."
+		if req.Status == StatusDeploying {
+			why = "It’s being sent to the target now. Wait for it to finish."
+		}
+		c.refuse(w, r, caller, http.StatusForbidden, "You can’t delete this request", why)
+		return
+	}
+	_ = r.ParseForm()
+	if strings.TrimPrefix(trimForm(r, "confirm"), "#") != fmt.Sprint(req.Seq) {
+		c.refuse(w, r, caller, http.StatusUnprocessableEntity, "Type the request number to delete it",
+			fmt.Sprintf("Type %d to confirm.", req.Seq))
+		return
+	}
+	ctx := r.Context()
+	label := req.TargetID
+	if t, _ := c.store.GetTarget(ctx, req.TargetID); t != nil {
+		label = t.Label
+	}
+	deleted, promotedBy, err := c.store.DeleteRequest(ctx, req.ID, req.Status, Event{
+		Action: "request.deleted", ActorID: caller.ID(), ActorName: caller.Name(),
+		RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID,
+		Detail: fmt.Sprintf("#%d, %s → %s, release %s, raised by %s, was %s",
+			req.Seq, req.SourceAppName, label, req.SourceReleaseLabel, req.RequesterName, statusLabel(req.Status))})
+	switch {
+	case err != nil:
+		c.refuse(w, r, caller, http.StatusInternalServerError, "Couldn’t delete the request", err.Error())
+	case promotedBy != 0:
+		c.refuse(w, r, caller, http.StatusConflict, "Another request promotes this one",
+			fmt.Sprintf("Request #%d was promoted from this one and names it as where its release came from. Delete #%d first.", promotedBy, promotedBy))
+	case !deleted:
+		c.refuse(w, r, caller, http.StatusConflict, "This request has moved on",
+			"Its state changed while you were looking. Reload it and try again.")
+	default:
+		c.redirect(w, r, fmt.Sprintf("/?deleted=%d", req.Seq))
+	}
 }
 
 // handleRequestProgress is the *deploying* region, re-read on a timer.

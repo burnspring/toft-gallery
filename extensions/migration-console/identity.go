@@ -159,7 +159,11 @@ func (a *Console) fetchViewer(ctx context.Context, r *http.Request) (*Viewer, er
 	// Only on a lookup the cache missed, so it is a write per person per few
 	// minutes rather than per page.
 	if a.store != nil && v.ID != "" {
-		_ = a.store.SeePerson(ctx, Person{ID: v.ID, Name: v.Name, Email: v.Email})
+		p := Person{ID: v.ID, Name: v.Name, Email: v.Email}
+		for _, g := range v.Groups {
+			p.Groups = append(p.Groups, g.ID)
+		}
+		_ = a.store.SeePerson(ctx, p)
 	}
 	return &v, nil
 }

@@ -243,6 +243,9 @@ type Person struct {
 	ID    string
 	Name  string
 	Email string
+	// Groups is the group ids the console last saw this person in; empty for
+	// somebody it has only read off a request.
+	Groups []string
 }
 
 // Label is what a picker shows. The id is the value in every case, because the

@@ -304,27 +304,30 @@ func TestTheLinksPageSplitsReadingFromConfiguring(t *testing.T) {
 	}
 }
 
-// The forms that used to take a raw UUID now suggest what the console knows,
-// and the suggestions are a datalist rather than a select — because the console
-// holds a deploy key, a deploy key of either scope may read the group directory
-// and never the user one, and a picker that cannot list everybody must not
-// stop anybody being named.
+// An owner is chosen from the people the console knows — never typed in as a
+// Toft id (the user's call, 2026-12-12) — with the app's own owners first.
+// The reviewer roster keeps its typed-id fallback below; that is a setup page.
 func TestTheIdentityFieldsSuggestWithoutConstraining(t *testing.T) {
 	r := newRenderer(newURLs("/apps/mc"))
 	people := []Person{{ID: "u1", Name: "Ada Lovelace"}, {ID: "u2", Name: "Grace Hopper"}}
 
 	var buf bytes.Buffer
 	if err := r.pages["request"].ExecuteTemplate(&buf, "people", RequestData{
-		Request: Request{ID: "r1"}, MayAddPeople: true, People: people}); err != nil {
-		t.Fatalf("the people fragment does not render: %v", err)
+		Request: Request{ID: "r1", SourceAppName: "Orders", RequesterName: "Linus"}, MayAddPeople: true,
+		Candidates: []Candidate{{Person: people[1]}, {Person: people[0], OwnsApp: true}}}); err != nil {
+		t.Fatalf("the owners fragment does not render: %v", err)
 	}
-	for _, want := range []string{`list="knownpeople"`, "<datalist", "Ada Lovelace", `value="u2"`} {
-		if !strings.Contains(buf.String(), want) {
-			t.Errorf("the add-a-person form does not offer %q", want)
+	got := buf.String()
+	for _, want := range []string{`<select id="owner-pick" name="user_id"`, `label="Owners of Orders"`, `value="u1"`, `value="u2"`, "Linus"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the add-an-owner form does not offer %q", want)
 		}
 	}
-	if strings.Contains(buf.String(), "<select id=\"uid\"") {
-		t.Error("the user id is a select, which would refuse anybody this console has not met")
+	if strings.Contains(got, "<datalist") || strings.Contains(got, `<input id="uid"`) {
+		t.Error("an owner can still be typed in as an id")
+	}
+	if strings.Index(got, `value="u1"`) > strings.Index(got, `value="u2"`) {
+		t.Error("the app's owner isn't offered first")
 	}
 
 	// The reviewer form is a real picker — groups from this install's
@@ -337,7 +340,7 @@ func TestTheIdentityFieldsSuggestWithoutConstraining(t *testing.T) {
 			"People": people, "On": map[string]bool{"user:u1": true}, "Kind": reviewerRoster}}); err != nil {
 		t.Fatalf("the reviewers page does not render: %v", err)
 	}
-	got := buf.String()
+	got = buf.String()
 	for _, want := range []string{`<select id="who"`, `value="group:g1"`, "Change board", `value="user:u2"`,
 		"Grace Hopper", `name="subject_id"`} {
 		if !strings.Contains(got, want) {

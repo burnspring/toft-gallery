@@ -31,6 +31,7 @@ func (c *Console) routes() http.Handler {
 	mux.HandleFunc("GET /requests/{id}", c.handleRequest)
 	mux.HandleFunc("GET /requests/{id}/progress", c.handleRequestProgress)
 	mux.HandleFunc("POST /requests/{id}/withdraw", c.handleWithdraw)
+	mux.HandleFunc("POST /requests/{id}/delete", c.handleDeleteRequest)
 	mux.HandleFunc("POST /requests/{id}/approve", c.handleApprove)
 	mux.HandleFunc("POST /requests/{id}/reject", c.handleReject)
 	mux.HandleFunc("POST /requests/{id}/cancel", c.handleCancel)
