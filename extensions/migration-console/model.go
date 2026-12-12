@@ -130,6 +130,9 @@ type Link struct {
 	TargetAppSlug    string
 	TargetAppName    string
 	TargetVisibility string
+	// EnvNames is the JSON array of environment variable names the last
+	// migration through this pair carried from the source.
+	EnvNames         string
 	LastDeploymentID string
 	CreatedAt        time.Time
 	CreatedByName    string
@@ -153,21 +156,24 @@ type Request struct {
 	DestinationSlug       string
 	DestinationName       string
 	DestinationVisibility string
-	OwnerGroupID          string
-	OwnerGroupName        string
-	TargetAppID           string
-	NotifyRequester       bool
-	ScheduledFor          *time.Time
-	Via                   string
-	DecidedByID           string
-	DecidedByName         string
-	DecidedAt             *time.Time
-	DecisionReason        string
-	DriftNote             string
-	BundleSHA256          string
-	BundleBytes           int64
-	TargetDeploymentID    string
-	Failure               string
+	// EnvNames is the JSON array of source variable names this migration
+	// carried; the link takes it on success.
+	EnvNames           string
+	OwnerGroupID       string
+	OwnerGroupName     string
+	TargetAppID        string
+	NotifyRequester    bool
+	ScheduledFor       *time.Time
+	Via                string
+	DecidedByID        string
+	DecidedByName      string
+	DecidedAt          *time.Time
+	DecisionReason     string
+	DriftNote          string
+	BundleSHA256       string
+	BundleBytes        int64
+	TargetDeploymentID string
+	Failure            string
 	// PromotedFrom is the upstream request this one promotes: same app, same
 	// release, same bytes, copied from that row and never from a form.
 	PromotedFrom string

@@ -183,13 +183,13 @@ func (s *Store) RemoveReviewer(ctx context.Context, id string) error {
 
 const linkCols = `id, target_id, source_app_id, source_app_slug, source_app_name,
 	target_app_id, target_app_slug, target_visibility, last_deployment_id, created_at, created_by_name,
-	target_app_name`
+	target_app_name, env_names`
 
 func scanLink(row pgx.Row) (*Link, error) {
 	var l Link
 	err := row.Scan(&l.ID, &l.TargetID, &l.SourceAppID, &l.SourceAppSlug, &l.SourceAppName,
 		&l.TargetAppID, &l.TargetAppSlug, &l.TargetVisibility, &l.LastDeploymentID,
-		&l.CreatedAt, &l.CreatedByName, &l.TargetAppName)
+		&l.CreatedAt, &l.CreatedByName, &l.TargetAppName, &l.EnvNames)
 	if err != nil {
 		return nil, err
 	}
@@ -231,8 +231,9 @@ func (s *Store) FindLink(ctx context.Context, targetID, sourceAppID string) (*Li
 func (s *Store) SaveLink(ctx context.Context, l *Link) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO mc_links (`+linkCols+`)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 		ON CONFLICT (target_id, source_app_id) DO UPDATE SET
+			env_names=CASE WHEN EXCLUDED.env_names = '' THEN mc_links.env_names ELSE EXCLUDED.env_names END,
 			target_app_id=EXCLUDED.target_app_id,
 			target_app_slug=EXCLUDED.target_app_slug,
 			target_app_name=EXCLUDED.target_app_name,
@@ -242,7 +243,7 @@ func (s *Store) SaveLink(ctx context.Context, l *Link) error {
 			source_app_name=EXCLUDED.source_app_name`,
 		l.ID, l.TargetID, l.SourceAppID, l.SourceAppSlug, l.SourceAppName,
 		l.TargetAppID, l.TargetAppSlug, l.TargetVisibility, l.LastDeploymentID,
-		l.CreatedAt, l.CreatedByName, l.TargetAppName)
+		l.CreatedAt, l.CreatedByName, l.TargetAppName, l.EnvNames)
 	return err
 }
 
@@ -258,7 +259,7 @@ const requestCols = `id, seq, status, target_id, source_app_id, source_app_slug,
 	reason, note, destination_slug, destination_visibility, owner_group_id, owner_group_name,
 	target_app_id, notify_requester, scheduled_for, via, decided_by_id, decided_by_name,
 	decided_at, decision_reason, drift_note, bundle_sha256, bundle_bytes, target_deployment_id,
-	failure, COALESCE(promoted_from, ''), created_at, updated_at, destination_name`
+	failure, COALESCE(promoted_from, ''), created_at, updated_at, destination_name, env_names`
 
 func scanRequest(row pgx.Row) (*Request, error) {
 	var r Request
@@ -268,7 +269,7 @@ func scanRequest(row pgx.Row) (*Request, error) {
 		&r.DestinationVisibility, &r.OwnerGroupID, &r.OwnerGroupName, &r.TargetAppID,
 		&r.NotifyRequester, &r.ScheduledFor, &r.Via, &r.DecidedByID, &r.DecidedByName,
 		&r.DecidedAt, &r.DecisionReason, &r.DriftNote, &r.BundleSHA256, &r.BundleBytes,
-		&r.TargetDeploymentID, &r.Failure, &r.PromotedFrom, &r.CreatedAt, &r.UpdatedAt, &r.DestinationName)
+		&r.TargetDeploymentID, &r.Failure, &r.PromotedFrom, &r.CreatedAt, &r.UpdatedAt, &r.DestinationName, &r.EnvNames)
 	if err != nil {
 		return nil, err
 	}
@@ -450,6 +451,13 @@ func (s *Store) UpdateRequestFields(ctx context.Context, requestID string, ev Ev
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// SetRequestEnvNames records the variable names a migration carried. Not an
+// event of its own: the sync writes one that says what changed.
+func (s *Store) SetRequestEnvNames(ctx context.Context, requestID, names string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE mc_requests SET env_names=$2 WHERE id=$1`, requestID, names)
+	return err
 }
 
 // --- Request viewers --------------------------------------------------------

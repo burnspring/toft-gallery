@@ -187,13 +187,17 @@ notes, documents, people) behind one line each.
 - It does not promote anything but the newest release on the upstream target.
 - It does not avoid a rebuild. Toft exports source and imports source, so
   the target builds what it receives.
-- It does not copy environment variable **values**, ever. It seeds the names
-  once, when it creates the app — with the sensitive flag each had on the
-  source — and never touches them again.
+- It does not overwrite a value set on the target. Environment variables are
+  synced on every migration: a variable added on the source is added on the
+  target, with its value unless it is sensitive; one deleted on the source is
+  deleted there; one empty on the target is filled in. A value somebody set on
+  the target stays, and a variable added only on the target is left alone.
+  Sensitive values can't be read by anyone, so they arrive empty for somebody
+  on the target to set. The request's history says what each sync changed.
 - It does not carry storage or connections. The app arrives on
   the target with no storage mapped and no connection attached, and
   the key it pushes with cannot add any of them — the target's administrator
-  does, once, as with the environment variable values. Jobs declared in the
+  does, once, as with sensitive values. Jobs declared in the
   app's `toft.toml` do arrive, because they are part of the code.
 - It does not run a security scanner. It has a place to record one.
 - The assistant does not act. It answers and prepares a form; a person submits

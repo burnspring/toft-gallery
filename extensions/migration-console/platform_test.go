@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -129,25 +130,63 @@ func TestTheSingleAppReadIsAnEnvelope(t *testing.T) {
 	}
 }
 
-// Names once, values never. What goes to the target's create is every name the
-// source declares with an empty value beside it — a seed for the target's
-// administrator, not a copy of this install's configuration.
-func TestEnvSeedCarriesNamesAndNeverValues(t *testing.T) {
-	if got := EnvNamesJSON(nil); got != "" {
-		t.Errorf("an app with no variables sent %q; it should send nothing at all", got)
+// A plain variable goes with its value; a sensitive one, whose value nobody
+// can read, goes as a name the target's people fill in.
+func TestEnvSeedCarriesPlainValuesAndSensitiveNames(t *testing.T) {
+	if vars, sens := EnvSeedJSON(nil); vars != "" || sens != "" {
+		t.Errorf("an app with no variables sent %q and %q; it should send nothing", vars, sens)
 	}
+	vars, sens := EnvSeedJSON([]EnvVar{
+		{Key: "REGION", Value: ptr("eu-west-1")},
+		{Key: "API_TOKEN", Sensitive: true},
+	})
 	var seed map[string]string
-	if err := json.Unmarshal([]byte(EnvNamesJSON([]string{"DATABASE_URL", "REGION"})), &seed); err != nil {
+	var flags map[string]bool
+	if err := json.Unmarshal([]byte(vars), &seed); err != nil {
 		t.Fatal(err)
 	}
-	if len(seed) != 2 {
-		t.Fatalf("seed = %v", seed)
+	_ = json.Unmarshal([]byte(sens), &flags)
+	if seed["REGION"] != "eu-west-1" || seed["API_TOKEN"] != "" || len(seed) != 2 {
+		t.Errorf("seed = %v", seed)
 	}
-	for k, v := range seed {
-		if v != "" {
-			t.Errorf("%s carried a value (%q) to the target; this console synchronises names and "+
-				"never values, and claiming otherwise would be a lie in a release note", k, v)
-		}
+	if !flags["API_TOKEN"] || flags["REGION"] {
+		t.Errorf("sensitive flags = %v", flags)
+	}
+}
+
+// The sync: added names come over, names the source dropped go, and a value
+// set on the target is never overwritten — an empty one is filled in.
+func TestEnvPlanSyncsNamesAndNeverOverwrites(t *testing.T) {
+	src := []EnvVar{
+		{Key: "KEPT", Value: ptr("source")},
+		{Key: "EMPTY_THERE", Value: ptr("2048")},
+		{Key: "NEW", Value: ptr("n")},
+		{Key: "NEW_SECRET", Sensitive: true},
+	}
+	tgt := []EnvVar{
+		{Key: "KEPT", Value: ptr("target's own")},
+		{Key: "EMPTY_THERE", Value: ptr("")},
+		{Key: "DROPPED", Value: ptr("x")},
+		{Key: "TARGET_ONLY", Value: ptr("y")},
+	}
+	set, unset, added, filled := envPlan(src, tgt, []string{"KEPT", "EMPTY_THERE", "DROPPED"})
+	if _, ok := set["KEPT"]; ok {
+		t.Error("a value set on the target was overwritten")
+	}
+	if v := set["EMPTY_THERE"]; v.Value == nil || *v.Value != "2048" {
+		t.Errorf("an empty value wasn't filled in: %+v", v)
+	}
+	if v := set["NEW"]; v.Value == nil || *v.Value != "n" {
+		t.Errorf("a new plain variable didn't come with its value: %+v", v)
+	}
+	if v := set["NEW_SECRET"]; v.Sensitive == nil || !*v.Sensitive || v.Value == nil || *v.Value != "" {
+		t.Errorf("a new sensitive variable wasn't added empty and sensitive: %+v", v)
+	}
+	if strings.Join(unset, ",") != "DROPPED" {
+		t.Errorf("removed %v; only the name the source dropped should go, never one added on the target", unset)
+	}
+	if strings.Join(added, ",") != "NEW,NEW_SECRET" || strings.Join(filled, ",") != "EMPTY_THERE" {
+		t.Errorf("added %v, filled %v", added, filled)
 	}
 }
 
@@ -215,9 +254,10 @@ func TestTheFirstPushStatesItsSlugExactly(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	seedVars, seedSecret := EnvSeedJSON([]EnvVar{{Key: "GREETING", Value: ptr("")}, {Key: "API_TOKEN", Sensitive: true}})
 	res, err := newPlatform(srv.URL, "toftd_x").CreateFromArchive(context.Background(),
 		[]byte("PK"), "Orders", "orders", "g1", "authenticated",
-		EnvNamesJSON([]string{"GREETING", "API_TOKEN"}), EnvSensitiveJSON([]string{"API_TOKEN"}))
+		seedVars, seedSecret)
 	if err != nil {
 		t.Fatal(err)
 	}

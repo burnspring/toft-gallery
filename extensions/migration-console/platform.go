@@ -294,23 +294,35 @@ func (p *Platform) Apps(ctx context.Context) ([]App, error) {
 // zero-valued app rather than an error, which is the failure this type exists
 // to make impossible.
 type appEnvelope struct {
-	App     App `json:"app"`
-	EnvVars []struct {
-		Key       string `json:"key"`
-		Sensitive bool   `json:"sensitive"`
-	} `json:"env_vars"`
+	App     App      `json:"app"`
+	EnvVars []EnvVar `json:"env_vars"`
 }
 
-// AppDetail is one app and the **names** of the environment variables it
-// declares. Never the values: the read scope cannot see them and the promotion
-// does not want them — configuration on the target is the target's business.
+// EnvVar is one environment variable as the single-app read shows it to a
+// caller who may edit the app — a deploy key may. Value is absent for a
+// sensitive variable: those are write-only, to everyone, for ever.
+type EnvVar struct {
+	Key       string  `json:"key"`
+	Value     *string `json:"value,omitempty"`
+	Sensitive bool    `json:"sensitive"`
+	// Unset is the platform's word for a sensitive variable with no value.
+	Unset bool `json:"unset,omitempty"`
+}
+
+// Empty is whether the variable holds nothing: a plain one with an empty
+// value, or a sensitive one the platform says is unset.
+func (v EnvVar) Empty() bool {
+	if v.Sensitive {
+		return v.Unset
+	}
+	return v.Value == nil || *v.Value == ""
+}
+
+// AppDetail is one app and its environment variables: names, which are
+// sensitive, and the values of those that aren't.
 type AppDetail struct {
 	App
-	EnvKeys []string
-	// EnvSensitive is the names the source marks sensitive. The flag travels
-	// with the name, so a value the target's administrator fills in later is
-	// masked there as it was here.
-	EnvSensitive []string
+	Env []EnvVar
 }
 
 func (p *Platform) AppDetail(ctx context.Context, id string) (*AppDetail, error) {
@@ -318,14 +330,7 @@ func (p *Platform) AppDetail(ctx context.Context, id string) (*AppDetail, error)
 	if err := p.getJSON(ctx, "/apps/"+url.PathEscape(id), &env); err != nil {
 		return nil, err
 	}
-	out := &AppDetail{App: env.App}
-	for _, v := range env.EnvVars {
-		out.EnvKeys = append(out.EnvKeys, v.Key)
-		if v.Sensitive {
-			out.EnvSensitive = append(out.EnvSensitive, v.Key)
-		}
-	}
-	return out, nil
+	return &AppDetail{App: env.App, Env: env.EnvVars}, nil
 }
 
 func (p *Platform) App(ctx context.Context, id string) (*App, error) {
@@ -344,48 +349,55 @@ func (p *Platform) AppBySlug(ctx context.Context, slug string) (*App, error) {
 	return &env.App, nil
 }
 
-// EnvNamesJSON is what POST /apps/upload takes as `env_vars` on a first deploy:
-// every name the source app declares, with an **empty value** for the target's
-// administrator to fill in.
-//
-// Names on the first create, values never. Later promotions carry no names of
-// their own: a source whose toft.toml declares `[env] names` has every missing
-// name seeded, empty and sensitive, by the target's own deploy of each
-// version. A deploy-scoped key may write the target's environment through
-// PATCH /apps/{id}/env, which names only the keys it changes, so carrying
-// values is possible if this console ever chooses to — today it does not, and
-// configuration drift on the target is the target's business. Saying otherwise
-// would be claiming this console synchronised something it did not.
-func EnvNamesJSON(keys []string) string {
-	if len(keys) == 0 {
-		return ""
+// EnvSeedJSON is what POST /apps/upload takes as `env_vars` and
+// `env_sensitive` on a first deploy: every variable the source has, a plain
+// one with its value and a sensitive one with none — its value is never
+// readable, so somebody on the target fills it in. "" for none.
+func EnvSeedJSON(env []EnvVar) (vars, sensitive string) {
+	if len(env) == 0 {
+		return "", ""
 	}
-	seed := make(map[string]string, len(keys))
-	for _, k := range keys {
-		seed[k] = ""
+	seed := make(map[string]string, len(env))
+	flags := map[string]bool{}
+	for _, v := range env {
+		seed[v.Key] = ""
+		if v.Sensitive {
+			flags[v.Key] = true
+		} else if v.Value != nil {
+			seed[v.Key] = *v.Value
+		}
 	}
-	out, err := json.Marshal(seed)
-	if err != nil {
-		return ""
+	b, _ := json.Marshal(seed)
+	vars = string(b)
+	if len(flags) > 0 {
+		f, _ := json.Marshal(flags)
+		sensitive = string(f)
 	}
-	return string(out)
+	return vars, sensitive
 }
 
-// EnvSensitiveJSON is `env_sensitive` for the same create: {"NAME": true} for
-// each name the source marks sensitive, or "" when none is.
-func EnvSensitiveJSON(keys []string) string {
-	if len(keys) == 0 {
-		return ""
-	}
-	flags := make(map[string]bool, len(keys))
-	for _, k := range keys {
-		flags[k] = true
-	}
-	out, err := json.Marshal(flags)
+// EnvSet is one variable written by UpdateEnv.
+type EnvSet struct {
+	Value     *string `json:"value,omitempty"`
+	Sensitive *bool   `json:"sensitive,omitempty"`
+}
+
+// UpdateEnv is PATCH /apps/{id}/env: set these, remove those, nothing else.
+// A deploy key may write an app's environment; the next deploy applies it.
+func (p *Platform) UpdateEnv(ctx context.Context, appID string, set map[string]EnvSet, unset []string) error {
+	body, err := json.Marshal(map[string]any{"set": set, "unset": unset})
 	if err != nil {
-		return ""
+		return err
 	}
-	return string(out)
+	resp, err := p.do(ctx, http.MethodPatch, "/apps/"+url.PathEscape(appID)+"/env", bytes.NewReader(body), "application/json")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return readAPIError(resp)
+	}
+	return nil
 }
 
 func (p *Platform) Deployments(ctx context.Context, appID string) ([]Deployment, error) {

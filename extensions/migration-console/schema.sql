@@ -259,3 +259,9 @@ CREATE TABLE IF NOT EXISTS mc_people (
 -- from before it existed, which send the source app's name as they always did.
 ALTER TABLE mc_requests ADD COLUMN IF NOT EXISTS destination_name text NOT NULL DEFAULT '';
 ALTER TABLE mc_links ADD COLUMN IF NOT EXISTS target_app_name text NOT NULL DEFAULT '';
+
+-- The environment variable names a migration carried from the source, so a
+-- later one can tell a name deleted there (delete it on the target) from a
+-- name somebody added on the target (leave it). JSON array; '' until known.
+ALTER TABLE mc_requests ADD COLUMN IF NOT EXISTS env_names text NOT NULL DEFAULT '';
+ALTER TABLE mc_links ADD COLUMN IF NOT EXISTS env_names text NOT NULL DEFAULT '';

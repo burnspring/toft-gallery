@@ -98,6 +98,8 @@ type fakeInstall struct {
 	nextSBOM    string   // the SBOM the next build here records
 	failNext    string   // when set, the next build fails with this log
 	logs        map[string]string
+	env         map[string][]EnvVar // by app, as an editor reads it
+	envPatches  int
 }
 
 func newFakeInstall(t *testing.T, name string) *fakeInstall {
@@ -133,7 +135,11 @@ func newFakeInstall(t *testing.T, name string) *fakeInstall {
 			notFound(w)
 			return
 		}
-		j(w, map[string]any{"app": a, "env_vars": []any{}})
+		env := f.env[a.ID]
+		if env == nil {
+			env = []EnvVar{}
+		}
+		j(w, map[string]any{"app": a, "env_vars": env})
 	})
 	mux.HandleFunc("GET /api/v1/apps/{id}/deployments", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
@@ -192,7 +198,14 @@ func newFakeInstall(t *testing.T, name string) *fakeInstall {
 		body := f.readZip(r)
 		id := "app-" + randHex(4)
 		a := &App{ID: id, Slug: r.FormValue("slug"), Name: r.FormValue("name"), OwnerGroupID: r.FormValue("owner_group_id")}
+		var vars map[string]string
+		var secret map[string]bool
+		_ = json.Unmarshal([]byte(r.FormValue("env_vars")), &vars)
+		_ = json.Unmarshal([]byte(r.FormValue("env_sensitive")), &secret)
 		f.mu.Lock()
+		for k, v := range vars {
+			f.setEnv(id, k, v, secret[k])
+		}
 		f.apps[id] = a
 		f.mu.Unlock()
 		d := f.build(id, body)
@@ -212,6 +225,43 @@ func newFakeInstall(t *testing.T, name string) *fakeInstall {
 		}
 		f.mu.Unlock()
 		j(w, f.build(r.PathValue("id"), body))
+	})
+	mux.HandleFunc("PATCH /api/v1/apps/{id}/env", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Set   map[string]EnvSet `json:"set"`
+			Unset []string          `json:"unset"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		id := r.PathValue("id")
+		f.envPatches++
+		for k, v := range body.Set {
+			val, sens := "", false
+			if v.Value != nil {
+				val = *v.Value
+			}
+			if v.Sensitive != nil {
+				sens = *v.Sensitive
+			} else {
+				for _, e := range f.env[id] {
+					if e.Key == k {
+						sens = e.Sensitive
+					}
+				}
+			}
+			f.setEnv(id, k, val, sens)
+		}
+		for _, k := range body.Unset {
+			kept := f.env[id][:0]
+			for _, e := range f.env[id] {
+				if e.Key != k {
+					kept = append(kept, e)
+				}
+			}
+			f.env[id] = kept
+		}
+		j(w, map[string]any{})
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -521,4 +571,25 @@ func refusal(w *httptest.ResponseRecorder) string {
 		}
 	}
 	return strconv.Itoa(w.Code) + " " + b
+}
+
+// setEnv stores a variable as the platform shows it to an editor: a plain
+// one with its value, a sensitive one with none. Under f.mu.
+func (f *fakeInstall) setEnv(appID, key, value string, sensitive bool) {
+	if f.env == nil {
+		f.env = map[string][]EnvVar{}
+	}
+	v := EnvVar{Key: key, Sensitive: sensitive}
+	if sensitive {
+		v.Unset = value == ""
+	} else {
+		v.Value = ptr(value)
+	}
+	for i, e := range f.env[appID] {
+		if e.Key == key {
+			f.env[appID][i] = v
+			return
+		}
+	}
+	f.env[appID] = append(f.env[appID], v)
 }

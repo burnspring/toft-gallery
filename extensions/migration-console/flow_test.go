@@ -712,3 +712,99 @@ func TestARunFollowsWhatItSent(t *testing.T) {
 		t.Error("follow waited with nothing in flight")
 	}
 }
+
+// Migrating syncs the environment: created with the source's plain values,
+// and on a later migration a new name is added, a dropped one removed, an
+// empty one filled in, and a value set on the target is kept.
+func TestMigratingSyncsTheEnvironment(t *testing.T) {
+	hs := newHarness(t)
+	hs.source.release("orders", "orders", "ada", orders)
+	hs.source.mu.Lock()
+	hs.source.setEnv("orders", "MAX_TOKENS", "2048", false)
+	hs.source.setEnv("orders", "REGION", "eu", false)
+	hs.source.setEnv("orders", "OLD", "x", false)
+	hs.source.setEnv("orders", "API_KEY", "secret", true)
+	hs.source.mu.Unlock()
+	migrate := func() *Request {
+		w := hs.do("ada", RoleViewer, "POST", "/requests/new", url.Values{"app_id": {"orders"},
+			"deployment_id": {hs.source.deploys["orders"][0].ID}, "target_id": {"t-stage"}, "reason": {"r"}})
+		if w.Code != http.StatusSeeOther {
+			t.Fatalf("raising: %s", refusal(w))
+		}
+		req := hs.newest()
+		hs.approve(req.ID, "grace", url.Values{"owner_group_id": {"g-stage"}})
+		hs.tick()
+		hs.tick()
+		got := hs.request(req.ID)
+		if got.Status != StatusDeployed {
+			t.Fatalf("the migration ended %s: %s", got.Status, got.Failure)
+		}
+		return got
+	}
+	env := func(appID string) map[string]EnvVar {
+		hs.stage.mu.Lock()
+		defer hs.stage.mu.Unlock()
+		out := map[string]EnvVar{}
+		for _, v := range hs.stage.env[appID] {
+			out[v.Key] = v
+		}
+		return out
+	}
+	val := func(v EnvVar) string {
+		if v.Value == nil {
+			return "<none>"
+		}
+		return *v.Value
+	}
+
+	first := migrate()
+	got := env(first.TargetAppID)
+	if val(got["MAX_TOKENS"]) != "2048" || val(got["REGION"]) != "eu" {
+		t.Fatalf("plain values didn't come over: %+v", got)
+	}
+	if k := got["API_KEY"]; !k.Sensitive || !k.Unset {
+		t.Fatalf("the sensitive variable should arrive as a name with no value: %+v", k)
+	}
+
+	// On the target: a value changed, one emptied, one added there only.
+	hs.stage.mu.Lock()
+	hs.stage.setEnv(first.TargetAppID, "REGION", "us", false)
+	hs.stage.setEnv(first.TargetAppID, "MAX_TOKENS", "", false)
+	hs.stage.setEnv(first.TargetAppID, "TARGET_ONLY", "t", false)
+	hs.stage.mu.Unlock()
+	// On the source: one added, one deleted.
+	hs.source.mu.Lock()
+	hs.source.setEnv("orders", "NEW", "n", false)
+	kept := hs.source.env["orders"][:0]
+	for _, v := range hs.source.env["orders"] {
+		if v.Key != "OLD" {
+			kept = append(kept, v)
+		}
+	}
+	hs.source.env["orders"] = kept
+	hs.source.mu.Unlock()
+	hs.source.release("orders", "orders", "ada", orders)
+
+	second := migrate()
+	got = env(second.TargetAppID)
+	switch {
+	case val(got["REGION"]) != "us":
+		t.Errorf("the target's own value was overwritten: %q", val(got["REGION"]))
+	case val(got["MAX_TOKENS"]) != "2048":
+		t.Errorf("an empty value wasn't filled in: %q", val(got["MAX_TOKENS"]))
+	case val(got["NEW"]) != "n":
+		t.Errorf("a variable added on the source didn't come over: %+v", got["NEW"])
+	case got["OLD"].Key != "":
+		t.Errorf("a variable deleted on the source is still on the target")
+	case val(got["TARGET_ONLY"]) != "t":
+		t.Errorf("a variable added on the target only was removed")
+	}
+	evs, _ := hs.c.store.RequestEvents(context.Background(), second.ID)
+	said := false
+	for _, e := range evs {
+		said = said || (e.Action == "env.synced" && strings.Contains(e.Detail, "removed OLD"))
+	}
+	if !said {
+		t.Error("the history doesn't say what the sync changed")
+	}
+}

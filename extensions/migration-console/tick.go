@@ -364,7 +364,7 @@ func (c *Console) afterSuccess(ctx context.Context, req *Request, d *Deployment)
 	l := &Link{
 		ID: newID(), TargetID: req.TargetID,
 		SourceAppID: req.SourceAppID, SourceAppSlug: req.SourceAppSlug, SourceAppName: req.SourceAppName,
-		TargetAppID: req.TargetAppID, TargetAppSlug: req.DestinationSlug, TargetAppName: req.DestinationName,
+		TargetAppID: req.TargetAppID, TargetAppSlug: req.DestinationSlug, TargetAppName: req.DestinationName, EnvNames: req.EnvNames,
 		TargetVisibility: req.DestinationVisibility,
 		LastDeploymentID: d.ID, CreatedAt: time.Now().UTC(), CreatedByName: req.DecidedByName,
 	}
@@ -703,27 +703,41 @@ func (c *Console) push(ctx context.Context, req *Request, actor string) (bool, e
 		return true, recorded(err)
 	}
 
+	// The source's environment, read now so the target gets it as it is
+	// today. Best effort: a source that can't be re-read is not a reason to
+	// refuse a migration whose bytes are already in hand, and the history
+	// says the variables weren't synced.
+	var srcEnv []EnvVar
+	srcRead := false
+	if d, err := sp.AppDetail(ctx, req.SourceAppID); err == nil {
+		srcEnv, srcRead = d.Env, true
+	} else {
+		_ = c.store.WriteEvent(wctx, Event{Action: "env.not_synced", ActorName: actor,
+			RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID,
+			Detail: "couldn’t read the source app’s environment variables, so they weren’t synced: " + err.Error()})
+	}
+
 	var result *UploadResult
 	if req.TargetAppID != "" {
+		// Before the push, so the deploy it starts applies the changes.
+		if srcRead {
+			c.syncEnv(wctx, req, tp, srcEnv, actor)
+		}
 		result, err = tp.PushVersion(ctx, req.TargetAppID, zip, req.DestinationName, req.DestinationSlug, req.DestinationVisibility)
 	} else {
-		// The env var *names* the source app declares, with empty values for
-		// the target's administrator to fill in. A later promotion sends none:
-		// names the source declares in toft.toml `[env]` are seeded by the
-		// target's deploy of that version. A deploy key may write the target's
-		// environment through PATCH /apps/{id}/env if this console ever chooses
-		// to carry values; it does not, and configuration drift on the target
-		// is the target's business.
-		//
-		// Best effort: a source that cannot be re-read is not a reason to
-		// refuse a migration whose bytes are already in hand.
-		envSeed, envSensitive := "", ""
-		if detail, err := sp.AppDetail(ctx, req.SourceAppID); err == nil {
-			envSeed = EnvNamesJSON(detail.EnvKeys)
-			envSensitive = EnvSensitiveJSON(detail.EnvSensitive)
-		}
+		// Created with every variable the source has: a plain one with its
+		// value, a sensitive one with none (envsync.go).
+		envSeed, envSensitive := EnvSeedJSON(srcEnv)
 		result, err = tp.CreateFromArchive(ctx, zip, cmp.Or(req.DestinationName, req.SourceAppName), req.DestinationSlug,
 			req.OwnerGroupID, req.DestinationVisibility, envSeed, envSensitive)
+		if err == nil && srcRead {
+			c.recordEnvNames(wctx, req, srcEnv)
+			if len(srcEnv) > 0 {
+				_ = c.store.WriteEvent(wctx, Event{Action: "env.synced", ActorName: actor,
+					RequestID: req.ID, SourceAppID: req.SourceAppID, TargetID: req.TargetID,
+					Detail: "created with " + describeEnv(srcEnv)})
+			}
+		}
 	}
 	if err != nil {
 		_ = c.store.SetStatus(wctx, req.ID, StatusFailed, Event{
