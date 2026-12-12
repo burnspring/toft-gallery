@@ -224,6 +224,9 @@ func (p Person) Label() string {
 	if p.Name != "" && p.Name != p.ID {
 		return p.Name
 	}
+	if p.Email != "" {
+		return p.Email
+	}
 	return p.ID
 }
 

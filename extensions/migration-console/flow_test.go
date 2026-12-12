@@ -492,3 +492,31 @@ func TestTheReviewerPickerOffersWhoeverOpenedTheConsole(t *testing.T) {
 	}
 	t.Fatal("the picked reviewer is not on the roster")
 }
+
+// A Toft account with no display name is shown by its email, and a request it
+// raised under its bare id is repaired the next time it is seen.
+func TestAPersonWithNoNameIsShownByEmail(t *testing.T) {
+	hs := newHarness(t)
+	hs.source.release("orders", "orders", "nameless", orders)
+	hs.users["nameless"] = Viewer{ID: "nameless", Email: "nameless@example.com"}
+	w := hs.do("nameless", RoleViewer, "POST", "/requests/new", url.Values{
+		"app_id": {"orders"}, "deployment_id": {hs.source.deploys["orders"][0].ID},
+		"target_id": {"t-stage"}, "reason": {"r"}})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("raising: %s", refusal(w))
+	}
+	if got := hs.newest().RequesterName; got != "nameless@example.com" {
+		t.Fatalf("the requester is recorded as %q", got)
+	}
+	// A row from before the fallback, recorded under the id.
+	ctx := context.Background()
+	if _, err := hs.c.store.pool.Exec(ctx, `UPDATE mc_requests SET requester_name = requester_id`); err != nil {
+		t.Fatal(err)
+	}
+	if err := hs.c.store.SeePerson(ctx, Person{ID: "nameless", Email: "nameless@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := hs.newest().RequesterName; got != "nameless@example.com" {
+		t.Fatalf("the id placeholder was not repaired: %q", got)
+	}
+}

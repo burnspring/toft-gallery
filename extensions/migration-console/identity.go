@@ -246,9 +246,15 @@ type Caller struct {
 	Submitter bool
 }
 
+// Name is what the history and the pages call this person: their Toft name,
+// else their email — an account with no display name is common — and only
+// then their id.
 func (c Caller) Name() string {
 	if c.Viewer != nil && c.Viewer.Name != "" {
 		return c.Viewer.Name
+	}
+	if c.Viewer != nil && c.Viewer.Email != "" {
+		return c.Viewer.Email
 	}
 	if c.Viewer != nil {
 		return c.Viewer.ID

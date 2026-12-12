@@ -941,5 +941,25 @@ func (s *Store) SeePerson(ctx context.Context, p Person) error {
 		INSERT INTO mc_people (user_id, name, email, seen_at) VALUES ($1, $2, $3, now())
 		ON CONFLICT (user_id) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, seen_at = now()`,
 		p.ID, p.Name, p.Email)
-	return err
+	if err != nil {
+		return err
+	}
+	// Requests and roster rows written while this person had no name carry
+	// their id where the name goes; give them the label they have now. A real
+	// name already recorded is never touched, and the history (mc_events) is
+	// append-only, so it keeps what it said.
+	label := p.Label()
+	if label == p.ID {
+		return nil
+	}
+	for _, q := range []string{
+		`UPDATE mc_requests SET requester_name = $2 WHERE requester_id = $1 AND requester_name IN ('', $1)`,
+		`UPDATE mc_requests SET decided_by_name = $2 WHERE decided_by_id = $1 AND decided_by_name IN ('', $1)`,
+		`UPDATE mc_reviewers SET subject_name = $2 WHERE subject_type = 'user' AND subject_id = $1 AND subject_name IN ('', $1)`,
+	} {
+		if _, err := s.pool.Exec(ctx, q, p.ID, label); err != nil {
+			return err
+		}
+	}
+	return nil
 }
