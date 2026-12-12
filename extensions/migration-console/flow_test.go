@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The staged-promotion flow end to end: Dev → Stage → Prod through the
@@ -679,5 +680,35 @@ func TestTheAppNameOnTheTargetIsChosenAndCarried(t *testing.T) {
 	}
 	if a := hs.stage.apps[first.TargetAppID]; a == nil || a.Name != "Orders — staging" {
 		t.Fatalf("a later request didn't rename the app: %+v", a)
+	}
+}
+
+// A run that sent something stays to follow the build, so the request reads
+// Deployed when the target is done rather than at the next scheduled run.
+func TestARunFollowsWhatItSent(t *testing.T) {
+	hs := newHarness(t)
+	hs.source.release("orders", "orders", "ada", orders)
+	w := hs.do("ada", RoleViewer, "POST", "/requests/new", url.Values{"app_id": {"orders"},
+		"deployment_id": {hs.source.deploys["orders"][0].ID}, "target_id": {"t-stage"}, "reason": {"r"}})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("raising: %s", refusal(w))
+	}
+	req := hs.newest()
+	hs.approve(req.ID, "grace", url.Values{"owner_group_id": {"g-stage"}})
+	ctx := context.Background()
+	hs.c.runTick(ctx, "the test")
+	if got := hs.request(req.ID); got.Status != StatusDeploying {
+		t.Fatalf("after the push the request is %s", got.Status)
+	}
+	settled, _, _ := hs.c.follow(ctx, "the test", time.Now().Add(2*time.Second), 50*time.Millisecond)
+	hs.c.sends.Wait()
+	if got := hs.request(req.ID); got.Status != StatusDeployed || settled != 1 {
+		t.Fatalf("following, the request ended %s with %d settled", got.Status, settled)
+	}
+	// Nothing in flight: it returns at once.
+	start := time.Now()
+	hs.c.follow(ctx, "the test", time.Now().Add(time.Minute), time.Second)
+	if time.Since(start) > 500*time.Millisecond {
+		t.Error("follow waited with nothing in flight")
 	}
 }

@@ -92,6 +92,7 @@ func tickActor(trigger, role string) string {
 // the failure `notify = "failures"` exists to tell somebody about.
 func (c *Console) tickMain(ctx context.Context) int {
 	log.SetPrefix("")
+	began := time.Now()
 	actor := tickActor(c.cfg.Trigger, c.cfg.TriggerRole)
 	log.Printf("tick fired by %s", actor)
 
@@ -107,7 +108,11 @@ func (c *Console) tickMain(ctx context.Context) int {
 	defer release()
 
 	report, failed := c.runTick(ctx, actor)
-	for _, k := range []string{"watched", "started", "targets_tested", "sboms_filled", "bundles_pruned", "skipped"} {
+	if watched, started, f := c.follow(ctx, actor, began.Add(followFor), followEvery); watched+started > 0 || f {
+		report["followed"] = fmt.Sprintf("%d build(s) settled, %d more started", watched, started)
+		failed = failed || f
+	}
+	for _, k := range []string{"watched", "started", "followed", "targets_tested", "sboms_filled", "bundles_pruned", "skipped"} {
 		if v, ok := report[k]; ok && v != "" {
 			log.Printf("%-15s %v", k, v)
 		}
@@ -127,6 +132,42 @@ func (c *Console) tickMain(ctx context.Context) int {
 		return 1
 	}
 	return 0
+}
+
+// How long one run stays to follow what it sent. A build on the target usually
+// takes a minute or two, and a run that pushed and exited left the request on
+// Deploying until the schedule's next run — up to five minutes for something
+// that had finished long before. Under the schedule's interval, so the next
+// scheduled run is not skipped for it; well under the job's 10m timeout.
+const (
+	followFor   = 4*time.Minute + 30*time.Second
+	followEvery = 10 * time.Second
+)
+
+// follow keeps watching builds in flight until none are left or until passes,
+// starting any migration that falls due meanwhile — while this run holds the
+// tick lock, an approval's own tick does nothing, so this one does its work.
+// It returns how many builds settled, how many migrations it started, and
+// whether one could not be started.
+func (c *Console) follow(ctx context.Context, actor string, until time.Time, every time.Duration) (settled, started int, failed bool) {
+	for {
+		reqs, err := c.store.InFlightRequests(ctx)
+		if err != nil || len(reqs) == 0 || time.Now().Add(every).After(until) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
+		c.watchInFlight(ctx, actor)
+		if left, err := c.store.InFlightRequests(ctx); err == nil && len(left) < len(reqs) {
+			settled += len(reqs) - len(left)
+		}
+		n, _, f := c.startOneDue(ctx, actor)
+		started += n
+		failed = failed || f
+	}
 }
 
 // recordedFailure is an error push has already written onto its request.
